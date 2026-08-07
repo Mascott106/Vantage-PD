@@ -95,6 +95,10 @@ The app's main configuration is centralized at the top of `main.lua` for easy cu
 - **Fonts:** Set font paths and sizes
 - **UI text:** Customize button prompts and messages
 
+### AI Disclosure
+
+This project was built using Cursor as a way to begin to familiarize myself with that coding platform on a personal project, as well as interfacing with the Playdate hardware.
+
 ## License
 
 This project is licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License - see the LICENSE file for details.
