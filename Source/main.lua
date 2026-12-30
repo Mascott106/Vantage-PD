@@ -68,6 +68,10 @@ local FLICKER_TIME = 40 -- ms between numbers while rolling
 -- How long the second die takes to slide out from behind the first, or back in
 local SLIDE_TIME = 180 -- ms
 
+-- Switching dice slides the old one off one side while the new one follows it in
+local SWITCH_TIME = 200 -- ms
+local SWITCH_DISTANCE = 320 -- far enough that two dice side by side clear the screen
+
 -- Font file paths
 local FONT_UI_PATH = "fonts/Roobert-20-Medium"
 local FONT_RESULT_PATH = "fonts/Roobert-24-Medium"
@@ -87,6 +91,10 @@ local advantageNumber = 0
 -- Sliding the second die in and out. 0 is tucked away, 1 is fully out
 local slideFrom, slideTo, slideStart = 0, 0, 0
 local leavingNumber = 0 -- what the second die shows while it slides away
+
+-- Sliding between dice when you switch
+local switchFrom, switchStart = 0, 0
+local leavingDice = nil -- what was on screen before the switch
 
 -- Recent rolls, newest first. Settings decides how many to show
 local MAX_HISTORY = 9
@@ -339,8 +347,26 @@ local function setAdvantageMode(mode)
 	end
 end
 
--- Switches to another die with a clean slate, wrapping around at either end
-local function selectDie(index)
+-- How far the current die still has to slide after a switch, 0 once it's in place
+local function getSwitchShift()
+	local progress = (playdate.getCurrentTimeMilliseconds() - switchStart) / SWITCH_TIME
+	if progress >= 1 then return 0 end
+	return math.floor(switchFrom * (1 - progress) ^ 2 + 0.5)
+end
+
+-- Switches to another die with a clean slate, wrapping around at either end.
+-- Direction is where the new one comes in from: 1 for the right, -1 for the left, nil to just swap
+local function selectDie(index, direction)
+	if direction then
+		local left, right = getPairNumbers()
+		leavingDice = {dice = currentDice, slide = getSlide(), left = left, right = right, direction = direction}
+		-- Start from wherever the old one is, in case it was still sliding in
+		switchFrom = getSwitchShift() + direction * SWITCH_DISTANCE
+		switchStart = playdate.getCurrentTimeMilliseconds()
+	else
+		switchFrom = 0
+	end
+
 	currentDiceIndex = (index - 1) % #diceTypes + 1
 	currentDice = diceTypes[currentDiceIndex]
 	rollStart = nil
@@ -505,24 +531,24 @@ local function updateGame()
 
 	-- Handle D-pad navigation (left/right)
 	if justPressed(playdate.kButtonRight) then
-		selectDie(currentDiceIndex + 1)
+		selectDie(currentDiceIndex + 1, 1)
 	end
 	if justPressed(playdate.kButtonLeft) then
-		selectDie(currentDiceIndex - 1)
+		selectDie(currentDiceIndex - 1, -1)
 	end
 
-	Tutorial.update(isRolling() or getSlide() ~= slideTo)
+	Tutorial.update(isRolling() or getSlide() ~= slideTo or getSwitchShift() ~= 0)
 end
 
--- Draws one die and its number. Index picks which motion it follows
-local function drawDie(index, x, y, size, number, solid)
-	local isCoin = currentDice.name == "Coin"
+-- Draws one die and its number. Index picks which motion it follows, nil keeps it still
+local function drawDie(dice, index, x, y, size, number, solid)
+	local isCoin = dice.name == "Coin"
 	local text = ""
 	if number > 0 then
 		text = isCoin and (number == 1 and "HEADS" or "TAILS") or tostring(number)
 	end
 
-	local motion = rollStart and motions[index]
+	local motion = rollStart and index and motions[index]
 	local elapsed = motion and playdate.getCurrentTimeMilliseconds() - rollStart
 	local rolling = motion and elapsed < motion.time
 	local coinWidth = size
@@ -539,7 +565,7 @@ local function drawDie(index, x, y, size, number, solid)
 		local step = math.floor(elapsed / FLICKER_TIME)
 		if step ~= motion.step then
 			motion.step = step
-			motion.number = (motion.number - 1 + math.random(1, currentDice.sides - 1)) % currentDice.sides + 1
+			motion.number = (motion.number - 1 + math.random(1, dice.sides - 1)) % dice.sides + 1
 		end
 		text = isCoin and "" or tostring(motion.number)
 		coinWidth = math.max(4, size * math.abs(math.cos(math.pi * motion.flips * progress)))
@@ -558,15 +584,31 @@ local function drawDie(index, x, y, size, number, solid)
 		gfx.drawEllipseInRect(x - coinWidth/2, y - size/2, coinWidth, size)
 	else
 		solidShape = solid
-		shapeDrawFunctions[currentDice.shape](x, y, size/2)
+		shapeDrawFunctions[dice.shape](x, y, size/2)
 		solidShape = false
 	end
 	gfx.setLineWidth(1)
 
 	local font = isCoin and fontUI or fontResult
 	if not font then return end
-	if currentDice.shape == "triangle" then y = y + size * 0.15 end
+	if dice.shape == "triangle" then y = y + size * 0.15 end
 	font:drawText(text, x - font:getTextWidth(text)/2, y - font:getHeight()/2)
+end
+
+-- Draws a die, or two side by side if the second one is out at all
+local function drawDice(dice, x, slide, left, right, isLeaving)
+	local y = SCREEN_HEIGHT / 2 - 10
+	local visuals = diceVisuals[dice.name] or {size = SHAPE_SIZE, spacing = 1.0}
+	local offset = 0
+	if slide > 0 then
+		-- The right one is drawn first so it slides behind the left
+		offset = visuals.size * visuals.spacing / 2
+		if slide < 1 then
+			offset = math.floor(offset * slide + 0.5)
+		end
+		drawDie(dice, not isLeaving and 2 or nil, x + offset, y, visuals.size, right)
+	end
+	drawDie(dice, not isLeaving and 1 or nil, x - offset, y, visuals.size, left, slide > 0 and slide < 1)
 end
 
 local function drawGame()
@@ -595,28 +637,13 @@ local function drawGame()
 	-- Practice rolls aren't in the history, so there's nothing to hide
 	drawHistory(isRolling() and not Tutorial.isActive())
 
-	local shapeCenterY = SCREEN_HEIGHT / 2 - 10
-	local shapeCenterX = SCREEN_WIDTH / 2
-
-	-- Get per-dice visuals
-	local visuals = diceVisuals[currentDice.name] or {size = SHAPE_SIZE, spacing = 1.0}
-	local shapeSize = visuals.size
-	local spacing = shapeSize * visuals.spacing
-
-	local slide = getSlide()
-	if slide > 0 then
-		-- Two dice side by side. The right one is drawn first so it slides behind the left
-		local left, right = getPairNumbers()
-		local sliding = slide < 1
-		local offset = spacing / 2
-		if sliding then
-			offset = math.floor(offset * slide + 0.5)
-		end
-		drawDie(2, shapeCenterX + offset, shapeCenterY, shapeSize, right)
-		drawDie(1, shapeCenterX - offset, shapeCenterY, shapeSize, left, sliding)
-	else
-		drawDie(1, shapeCenterX, shapeCenterY, shapeSize, currentNumber)
+	local shift = getSwitchShift()
+	if shift ~= 0 then
+		local x = SCREEN_WIDTH / 2 + shift - leavingDice.direction * SWITCH_DISTANCE
+		drawDice(leavingDice.dice, x, leavingDice.slide, leavingDice.left, leavingDice.right, true)
 	end
+	local left, right = getPairNumbers()
+	drawDice(currentDice, SCREEN_WIDTH / 2 + shift, getSlide(), left, right)
 
 	if not fontUI then return end
 	if Tutorial.isActive() then
