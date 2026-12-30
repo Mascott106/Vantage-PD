@@ -35,7 +35,7 @@ Each die gets its own shape so you can tell them apart at a glance. They're pick
 
 | Die | Shape |
 | --- | --- |
-| Coin | Circle |
+| Coin | Circle with a thick edge |
 | d4 | Triangle |
 | d6 | Square |
 | d8 | Octagon |

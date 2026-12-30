@@ -212,6 +212,32 @@ local function drawPentacontagon(x, y, size)
 	drawShapePolygon(polygon)
 end
 
+-- How far the back of the coin peeks out, so it has some thickness
+local COIN_EDGE_X, COIN_EDGE_Y = 4, 2
+
+-- x and y are the center of the face
+local function drawCoin(x, y, width, size)
+	local left, top = x - width/2, y - size/2
+
+	-- The back edge stays thin, even when the coin lands
+	local lineWidth = gfx.getLineWidth()
+	gfx.setLineWidth(1)
+	if width < 16 then
+		-- Nearly edge-on, so fill in the side to keep it one solid piece
+		for i = 0, COIN_EDGE_X do
+			gfx.fillEllipseInRect(left + i, top + i * COIN_EDGE_Y / COIN_EDGE_X, width, size)
+		end
+	else
+		gfx.drawEllipseInRect(left + COIN_EDGE_X, top + COIN_EDGE_Y, width, size)
+	end
+	gfx.setLineWidth(lineWidth)
+
+	gfx.setColor(gfx.getBackgroundColor())
+	gfx.fillEllipseInRect(left, top, width, size)
+	gfx.setColor(gfx.kColorBlack)
+	gfx.drawEllipseInRect(left, top, width, size)
+end
+
 -- Map shape names to draw functions. The coin isn't here since drawDie handles it
 local shapeDrawFunctions = {
 	square = drawSquare,
@@ -544,7 +570,8 @@ local function drawDie(dice, index, x, y, size, number, solid)
 
 	if isCoin then
 		-- Squashing it side to side makes it look like it's flipping
-		gfx.drawEllipseInRect(x - coinWidth/2, y - size/2, coinWidth, size)
+		x = x - COIN_EDGE_X / 2 -- keep the whole coin, edge included, centered
+		drawCoin(x, y, coinWidth, size)
 	else
 		solidShape = solid
 		shapeDrawFunctions[dice.shape](x, y, size/2)
