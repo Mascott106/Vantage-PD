@@ -16,6 +16,7 @@ local HINT_Y <const> = 206
 -- Want another setting? Add a default here and a row below, then read it with Settings.get
 local values = {
 	darkMode = false,
+	dice3D = true,
 	volume = 3,
 	varyPitch = true,
 	rememberDie = true,
@@ -24,6 +25,7 @@ local values = {
 
 local rows = {
 	{key = "darkMode", label = "Dark mode", values = {false, true}, names = {"Off", "On"}},
+	{key = "dice3D", label = "Dice", values = {true, false}, names = {"3D", "2D"}},
 	{key = "volume", label = "Sound", values = {0, 1, 2, 3}, names = {"Off", "Low", "Medium", "High"}},
 	{key = "varyPitch", label = "Vary pitch", values = {false, true}, names = {"Off", "On"}},
 	{key = "rememberDie", label = "Remember die", values = {false, true}, names = {"Off", "On"}},

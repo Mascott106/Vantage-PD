@@ -15,13 +15,14 @@ The first time you open it, a quick tutorial walks you through the basics.
 | Up | Turn advantage on or off |
 | Down | Turn disadvantage on or off |
 
-With advantage or disadvantage on, a second die slides out from behind the first and the top right corner shows an up arrow for advantage or a down arrow for disadvantage. Each roll throws both dice, and the one that counts is always on the left. The d100 adds a second row instead, and either row can be the one that counts. Once they land, the number that doesn't count turns hollow. Coins sit this one out, and switching dice turns it back off.
+With advantage or disadvantage on, a second die slides out from behind the first and the top right corner shows an up arrow for advantage or a down arrow for disadvantage. Each roll throws both dice, and the one that counts is always on the left. The 3D d100 adds a second row instead, and either row can be the one that counts. Once they land, the number that doesn't count turns hollow. Coins sit this one out, and switching dice turns it back off.
 
 ## Settings
 
 Press the Playdate's Menu button and pick "settings". From there you can change:
 
 - Dark mode
+- 3D or 2D dice
 - Sound volume, or turn it off
 - Whether each roll's pitch varies a bit
 - Whether the app remembers your last die
@@ -45,6 +46,8 @@ Each one is a little 3D wireframe that tumbles when you roll it and lands with t
 | d100 | Two d10s |
 
 For the d100, the left die is the tens and the right one is the ones. The real result is the big number between them, so there's no math to do. A 00 and a 0 make 100.
+
+If you'd rather keep it simple, switch to 2D dice in the settings. Those are flat shapes, picked to be easy to tell apart, and the d100 is one big circle.
 
 ## Building it
 
@@ -79,7 +82,7 @@ GitHub builds it and publishes the release from there.
 
 ## Tinkering
 
-The dice live in `Source/main.lua`, their 3D shapes and sizes are in `Source/polyhedra.lua`, the settings menu is in `Source/settings.lua`, and the tutorial steps are at the top of `Source/tutorial.lua`. The spinning d20 it opens with is in `Source/welcome.lua`. The values near the top of `main.lua` cover dice spacing, the d100's layout, roll timing, sounds and how much their pitch varies, fonts, and the on-screen prompts.
+The dice live in `Source/main.lua`, their 3D shapes and sizes are in `Source/polyhedra.lua`, the 2D ones are in `Source/flatdice.lua`, the settings menu is in `Source/settings.lua`, and the tutorial steps are at the top of `Source/tutorial.lua`. The spinning d20 it opens with is in `Source/welcome.lua`. The values near the top of `main.lua` cover dice spacing, the d100's layout, roll timing, sounds and how much their pitch varies, fonts, and the on-screen prompts.
 
 The launch animation is drawn by `Art/launch_animation.py` using the card art. If you change the card, run `python Art/launch_animation.py` to redraw it. `Source/intro.lua` handles the last bit, where the app opens up from the die.
 

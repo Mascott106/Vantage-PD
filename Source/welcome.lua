@@ -1,5 +1,6 @@
 import "CoreLibs/easing"
 import "polyhedra"
+import "settings"
 
 -- The spinning d20 that opens the tutorial. It drops in, spins until you roll,
 -- then stops the same way the regular d20 sits, so the real die can take over
@@ -19,6 +20,9 @@ local AXIS <const> = {0.4 / axisLength, 0.9 / axisLength, 0.25 / axisLength}
 
 local LEVEL <const> = Polyhedra.makeTilt("d20")
 
+-- For 2D dice it stops point first instead, since that gives it the same outline as the flat d20
+local POINT_FIRST <const> = Polyhedra.makeTilt("d20", 0, -37.377, 18)
+local POINT_FIRST_RADIUS <const> = 25 * math.sqrt(5)
 local active = false
 local dropStart = nil
 local stopStart = nil
@@ -74,5 +78,9 @@ function Welcome.draw()
 	elseif Welcome.isDropping() then
 		y = playdate.easingFunctions.outBounce(now - dropStart, START_Y, CENTER_Y - START_Y, DROP_TIME)
 	end
-	Polyhedra.draw("d20", CENTER_X, y, Polyhedra.RADIUS.d20, LEVEL, angle, AXIS, 1)
+	if Settings.get("dice3D") then
+		Polyhedra.draw("d20", CENTER_X, y, Polyhedra.RADIUS.d20, LEVEL, angle, AXIS, 1)
+	else
+		Polyhedra.draw("d20", CENTER_X, y, POINT_FIRST_RADIUS, POINT_FIRST, angle, AXIS, 1)
+	end
 end

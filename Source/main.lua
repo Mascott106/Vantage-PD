@@ -1,5 +1,6 @@
 import "CoreLibs/graphics"
 import "polyhedra"
+import "flatdice"
 import "settings"
 import "intro"
 import "tutorial"
@@ -8,15 +9,16 @@ import "tutorial"
 -- Dice Visual & Game Config  --
 -- =============================
 local DICE_Y = 111 -- middle of the dice
-local PAIR_SPACING = 106 -- between two dice side by side
+local PAIR_SPACING = 106 -- between two 3D dice side by side
 local COIN_SIZE = 100
 
--- The d100 is two d10s with the result between them. With advantage or disadvantage
+-- In 3D, the d100 is two d10s with the result between them. With advantage or disadvantage
 -- there are two rows of that, so everything gets smaller to fit
 local D100_RADIUS, D100_SMALL_RADIUS = 45, 34
 local D100_SPREAD, D100_SMALL_SPREAD = 68, 60 -- from the result to each d10
 local D100_ROW_SHIFT = 32 -- how far each row moves from the middle
 local D100_ROWS_DROP = 5 -- two rows sit a little lower, to stay clear of the name
+
 local gfx <const> = playdate.graphics
 local SCREEN_WIDTH <const> = 400
 local SCREEN_HEIGHT <const> = 240
@@ -27,7 +29,7 @@ local diceTypes = {
 	{name = "d4", sides = 4},
 	{name = "d6", sides = 6},
 	{name = "d8", sides = 8},
-	{name = "d10", sides = 10, tightFit = true}, -- needs a smaller number
+	{name = "d10", sides = 10, tightFit = true}, -- needs a smaller number in 3D
 	{name = "d12", sides = 12},
 	{name = "d20", sides = 20, tightFit = true},
 	{name = "d100", sides = 100}
@@ -50,12 +52,13 @@ local FLIP_SOUND_PATH = "sound/flip_adpcm.wav"
 -- Roll animation: a hop, a rattle and a tumble, then a bold outline when it lands.
 -- Every die picks its own values from these ranges on every roll
 local ROLL_TIME_MIN, ROLL_TIME_MAX = 450, 600 -- ms
-local COIN_TIME_MIN, COIN_TIME_MAX = 220, 300 -- coins are quicker
+local QUICK_TIME_MIN, QUICK_TIME_MAX = 220, 300 -- for coins and 2D dice, since they don't tumble
 local PAIR_GAP_MIN, PAIR_GAP_MAX = 50, 90 -- ms between two dice landing
 local HOP_MIN, HOP_MAX = 3, 5 -- any higher and it bumps into the die name
 local SHAKE_MIN, SHAKE_MAX = 2, 4
 local THUD_TIME = 50 -- ms with a 3px outline after landing, 2 or 3 frames
 local SETTLE_TIME = 40 -- ms at 2px after that, 2 frames
+local FLICKER_TIME = 40 -- ms between numbers while a 2D die rolls
 
 -- How long the second die (or d100 row) takes to slide out from behind the first, or back in
 local SLIDE_TIME = 180 -- ms
@@ -83,7 +86,7 @@ local advantageNumber = 0
 -- Sliding the second die in and out. 0 is tucked away, 1 is fully out
 local slideFrom, slideTo, slideStart = 0, 0, 0
 local leavingNumber = 0 -- what the second die shows while it slides away
-local bottomRowWon = false -- only for the d100, where either row can be the one that counts
+local bottomRowWon = false -- only for the 3D d100, where either row can be the one that counts
 
 -- Sliding between dice when you switch
 local switchFrom, switchStart = 0, 0
@@ -95,7 +98,7 @@ local rollHistory = {}
 
 -- When the current roll started, nil if nothing has been rolled
 local rollStart = nil
-local motions = {} -- how each die is moving, left one first. The d100 has two for each row
+local motions = {} -- how each die is moving, left one first. The 3D d100 has two for each row
 local tilts = {} -- how each die sits, in the same order, so they don't all look the same
 
 -- How far the back of the coin peeks out, so it has some thickness
@@ -164,21 +167,23 @@ local function randomBetween(low, high)
 end
 
 local function newMotion()
-	local isCoin = currentDice.name == "Coin"
+	local isQuick = currentDice.name == "Coin" or not Settings.get("dice3D")
 	return {
-		time = isCoin and randomBetween(COIN_TIME_MIN, COIN_TIME_MAX) or randomBetween(ROLL_TIME_MIN, ROLL_TIME_MAX),
+		time = isQuick and randomBetween(QUICK_TIME_MIN, QUICK_TIME_MAX) or randomBetween(ROLL_TIME_MIN, ROLL_TIME_MAX),
 		hop = randomBetween(HOP_MIN, HOP_MAX),
 		bounces = math.random(1, 2),
 		shake = randomBetween(SHAKE_MIN, SHAKE_MAX) * (math.random(1, 2) == 1 and 1 or -1),
 		wiggles = randomBetween(2.5, 4.5),
 		flips = math.random(2, 4), -- only coins use this
-		axis = Polyhedra.randomAxis(), -- and this is for everything else
+		axis = Polyhedra.randomAxis(), -- for 3D dice
+		number = math.random(1, currentDice.sides), -- what a 2D die is flickering through
+		step = 0,
 	}
 end
 
 -- How many dice it takes to make one result
 local function getDicePerResult()
-	return currentDice.name == "d100" and 2 or 1
+	return currentDice.name == "d100" and Settings.get("dice3D") and 2 or 1
 end
 
 local function newTilt()
@@ -372,10 +377,14 @@ local function setupSettings()
 
 	tilts = newTilts()
 
-	-- Play a sample so you can hear what you picked
 	Settings.onChange = function(key)
 		if key == "volume" or key == "varyPitch" then
-			playDiceSound()
+			playDiceSound() -- so you can hear what you picked
+		elseif key == "dice3D" then
+			-- 2D and 3D roll differently, so land anything still moving
+			rollStart = nil
+			motions = {}
+			bottomRowWon = false -- 2D puts the winner first, so keep it first in 3D too
 		end
 	end
 
@@ -437,7 +446,7 @@ local function updateGame()
 		if advantageMode then
 			advantageNumber = (math.random(1, currentDice.sides) + math.floor(uptime / 500)) % currentDice.sides + 1
 			-- The rows stay in the order they were rolled
-			bottomRowWon = currentDice.name == "d100" and getPairNumbers() ~= currentNumber
+			bottomRowWon = getDicePerResult() == 2 and getPairNumbers() ~= currentNumber
 		else
 			advantageNumber = 0
 		end
@@ -547,6 +556,25 @@ local function drawDie(solid, motion, tilt, x, y, radius, font, text, hollow)
 	end
 end
 
+-- The 2D version. Its number flickers while it rolls
+local function drawFlatDie(dice, motion, x, y, number, hollow)
+	local progress, lineWidth
+	x, y, progress, lineWidth = followMotion(motion, x, y)
+	local labelX, labelY = FlatDice.draw(dice.name, x, y, lineWidth)
+	if progress then
+		-- Never the same number twice in a row, or small dice look stuck
+		local step = progress * motion.time // FLICKER_TIME
+		if step ~= motion.step then
+			motion.step = step
+			motion.number = (motion.number - 1 + math.random(1, dice.sides - 1)) % dice.sides + 1
+		end
+		number = motion.number
+	end
+	if number > 0 then
+		drawNumber(fontResult, tostring(number), labelX, labelY, hollow)
+	end
+end
+
 -- Two d10s with the result between them, like 50, 52, 2. A 00 and a 0 make 100
 local function drawD100Row(x, y, slide, number, tensMotion, onesMotion, tensTilt, onesTilt, showResult, doesntCount)
 	local radius = D100_RADIUS + (D100_SMALL_RADIUS - D100_RADIUS) * slide
@@ -580,6 +608,15 @@ local function drawDice(dice, x, slide, first, second, rolls, sitting, firstBelo
 
 	-- Wait for both to land before showing which one lost
 	local secondLost = second > 0 and not isRolling(rolls)
+
+	if not Settings.get("dice3D") then
+		local offset = math.floor(FlatDice.getSpacing(dice.name) / 2 * slide + 0.5)
+		if slide > 0 then
+			drawFlatDie(dice, rolls[2], x + offset, DICE_Y, second, secondLost)
+		end
+		drawFlatDie(dice, rolls[1], x - offset, DICE_Y, first)
+		return
+	end
 
 	if dice.name == "d100" then
 		-- No room to go sideways, so the second row slides down instead
