@@ -32,6 +32,10 @@ function Intro.hold()
 	end
 end
 
+function Intro.isActive()
+	return launchImage ~= nil
+end
+
 function Intro.draw()
 	if not launchImage then return end
 

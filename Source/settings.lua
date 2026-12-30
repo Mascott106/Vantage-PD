@@ -4,7 +4,7 @@ local gfx <const> = playdate.graphics
 
 local SAVE_FILE <const> = "settings"
 local SCREEN_WIDTH <const> = 400
-local ROW_HEIGHT <const> = 31
+local ROW_HEIGHT <const> = 27
 local FIRST_ROW_Y <const> = 42
 local MARGIN <const> = 20
 
@@ -14,7 +14,7 @@ local values = {
 	volume = 3,
 	varyPitch = true,
 	rememberDie = true,
-	rollHistory = 3,
+	rollHistory = 0,
 }
 
 local rows = {
@@ -23,16 +23,19 @@ local rows = {
 	{key = "varyPitch", label = "Vary pitch", values = {false, true}, names = {"Off", "On"}},
 	{key = "rememberDie", label = "Remember die", values = {false, true}, names = {"Off", "On"}},
 	{key = "rollHistory", label = "Roll history", values = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9}, names = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"}},
+	{key = "replayTutorial", label = "Replay tutorial"}, -- no values, so A runs it instead
 }
 
 local VOLUME_LEVELS <const> = {[0] = 0, [1] = 0.25, [2] = 0.5, [3] = 1}
 
 local lastDie = nil
+local tutorialDone = false
 local selectedRow = 1
 local isOpen = false
 
 Settings = {
-	onChange = nil -- called with the key of whatever just changed
+	onChange = nil, -- called with the key of whatever just changed
+	onReplayTutorial = nil
 }
 
 local function valueIndex(row, value)
@@ -44,6 +47,11 @@ end
 
 local function applyDisplay()
 	playdate.display.setInverted(values.darkMode)
+end
+
+-- Shows the opposite of the dark mode setting without changing it
+function Settings.previewDarkMode(flipped)
+	playdate.display.setInverted(values.darkMode ~= flipped)
 end
 
 function Settings.get(key)
@@ -58,9 +66,18 @@ function Settings.getLastDie()
 	return lastDie
 end
 
+function Settings.needsTutorial()
+	return not tutorialDone
+end
+
+-- Remember to save afterwards
+function Settings.finishTutorial()
+	tutorialDone = true
+end
+
 function Settings.save(dieName)
 	lastDie = dieName or lastDie
-	local data = {lastDie = lastDie}
+	local data = {lastDie = lastDie, tutorialDone = tutorialDone}
 	for key, value in pairs(values) do
 		data[key] = value
 	end
@@ -72,11 +89,13 @@ function Settings.load()
 	if saved then
 		-- Skip anything we don't recognize so an old or odd save can't break things
 		for _, row in ipairs(rows) do
-			if valueIndex(row, saved[row.key]) then
+			if row.values and valueIndex(row, saved[row.key]) then
 				values[row.key] = saved[row.key]
 			end
 		end
 		lastDie = saved.lastDie
+		-- Saves from before the tutorial don't have this, and those players know their way around
+		tutorialDone = saved.tutorialDone ~= false
 	end
 	applyDisplay()
 end
@@ -88,10 +107,17 @@ end
 function Settings.open()
 	selectedRow = 1
 	isOpen = true
+	applyDisplay() -- the tutorial might be previewing dark mode
+end
+
+local function close()
+	isOpen = false
+	Settings.save()
 end
 
 local function changeSelected(step)
 	local row = rows[selectedRow]
+	if not row.values then return end
 	local index = valueIndex(row, values[row.key])
 	values[row.key] = row.values[(index - 1 + step) % #row.values + 1]
 	applyDisplay()
@@ -102,8 +128,12 @@ end
 
 function Settings.update()
 	if playdate.buttonJustPressed(playdate.kButtonB) then
-		isOpen = false
-		Settings.save()
+		close()
+	elseif playdate.buttonJustPressed(playdate.kButtonA) and rows[selectedRow].key == "replayTutorial" then
+		close()
+		if Settings.onReplayTutorial then
+			Settings.onReplayTutorial()
+		end
 	elseif playdate.buttonJustPressed(playdate.kButtonUp) then
 		selectedRow = (selectedRow - 2) % #rows + 1
 	elseif playdate.buttonJustPressed(playdate.kButtonDown) then
@@ -125,9 +155,11 @@ function Settings.draw(font)
 
 	for i, row in ipairs(rows) do
 		local y = FIRST_ROW_Y + (i - 1) * ROW_HEIGHT
-		local valueText = row.names[valueIndex(row, values[row.key])]
+		local valueText = row.values and row.names[valueIndex(row, values[row.key])] or ""
 		if i == selectedRow then
-			valueText = "< " .. valueText .. " >"
+			if row.values then
+				valueText = "< " .. valueText .. " >"
+			end
 			gfx.fillRoundRect(MARGIN - 10, y, SCREEN_WIDTH - (MARGIN - 10) * 2, ROW_HEIGHT, 6)
 			gfx.setImageDrawMode(gfx.kDrawModeFillWhite)
 		end
@@ -136,5 +168,6 @@ function Settings.draw(font)
 		gfx.setImageDrawMode(gfx.kDrawModeCopy)
 	end
 
-	gfx.drawTextAligned("A: Change    B: Done", SCREEN_WIDTH / 2, 205, kTextAlignment.center)
+	local hint = rows[selectedRow].values and "A: Change    B: Done" or "A: Start    B: Done"
+	gfx.drawTextAligned(hint, SCREEN_WIDTH / 2, 205, kTextAlignment.center)
 end
