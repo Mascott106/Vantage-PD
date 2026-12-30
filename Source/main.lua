@@ -387,7 +387,7 @@ local function drawHistory(rolling)
 	local entries, count = rollHistory, Settings.get("rollHistory")
 	local demo = Tutorial.getDemo()
 	if demo then
-		entries, count = SAMPLE_HISTORY, demo == "history" and #SAMPLE_HISTORY or 0
+		entries, count = SAMPLE_HISTORY, demo.history and #SAMPLE_HISTORY or 0
 	end
 	-- Don't give away the result before the die lands
 	local skip = rolling and 1 or 0
@@ -667,7 +667,8 @@ function playdate.update()
 		Settings.draw(fontUI)
 	else
 		updateGame()
-		Settings.previewDarkMode(Tutorial.getDemo() == "dark")
+		local demo = Tutorial.getDemo()
+		Settings.previewDarkMode(demo ~= nil and demo.dark)
 		drawGame()
 		Intro.draw()
 	end

@@ -19,11 +19,12 @@ local steps <const> = {
 -- The last step loops through these to show what's in the settings.
 -- It's only for show, nothing gets changed or saved
 local demo <const> = {
-	{name = "plain", time = 800}, -- ms
-	{name = "history", time = 1400},
-	{name = "plain", time = 800},
-	{name = "dark", time = 1400},
+	{history = false, dark = false},
+	{history = true, dark = false},
+	{history = true, dark = true},
+	{history = false, dark = true},
 }
+local DEMO_TIME <const> = 1200 -- ms for each one
 
 local currentStep = nil -- nil when the tutorial isn't running
 local hasPressed = false -- true once this step's button has been used
@@ -48,16 +49,11 @@ function Tutorial.isLastStep()
 	return currentStep == #steps
 end
 
--- Which part of the settings demo is showing, nil when there isn't one
+-- What the settings demo is showing right now, nil when there isn't one
 function Tutorial.getDemo()
 	if not Tutorial.isLastStep() then return nil end
-	local total = 0
-	for _, part in ipairs(demo) do total = total + part.time end
-	local elapsed = (playdate.getCurrentTimeMilliseconds() - stepStart) % total
-	for _, part in ipairs(demo) do
-		if elapsed < part.time then return part.name end
-		elapsed = elapsed - part.time
-	end
+	local elapsed = playdate.getCurrentTimeMilliseconds() - stepStart
+	return demo[elapsed // DEMO_TIME % #demo + 1]
 end
 
 -- Calls whenDone at the end

@@ -14,7 +14,7 @@ local values = {
 	volume = 3,
 	varyPitch = true,
 	rememberDie = true,
-	rollHistory = 3,
+	rollHistory = 0,
 }
 
 local rows = {
