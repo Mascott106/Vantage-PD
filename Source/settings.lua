@@ -153,6 +153,10 @@ function Settings.draw(font)
 	local textOffset = (ROW_HEIGHT - font:getHeight()) / 2
 	gfx.drawTextAligned("Settings", SCREEN_WIDTH / 2, 8, kTextAlignment.center)
 
+	-- Comes from pdxinfo, so there's nothing to update here for a new release
+	local smallFont = gfx.getSystemFont()
+	smallFont:drawTextAligned("v" .. playdate.metadata.version, SCREEN_WIDTH - MARGIN, 12, kTextAlignment.right)
+
 	for i, row in ipairs(rows) do
 		local y = FIRST_ROW_Y + (i - 1) * ROW_HEIGHT
 		local valueText = row.values and row.names[valueIndex(row, values[row.key])] or ""
