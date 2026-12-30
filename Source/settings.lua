@@ -4,9 +4,10 @@ local gfx <const> = playdate.graphics
 
 local SAVE_FILE <const> = "settings"
 local SCREEN_WIDTH <const> = 400
-local ROW_HEIGHT <const> = 27
-local FIRST_ROW_Y <const> = 42
+local ROW_HEIGHT <const> = 25
+local FIRST_ROW_Y <const> = 33
 local MARGIN <const> = 20
+local HINT_Y <const> = 209
 
 -- Want another setting? Add a default here and a row below, then read it with Settings.get
 local values = {
@@ -23,7 +24,18 @@ local rows = {
 	{key = "varyPitch", label = "Vary pitch", values = {false, true}, names = {"Off", "On"}},
 	{key = "rememberDie", label = "Remember die", values = {false, true}, names = {"Off", "On"}},
 	{key = "rollHistory", label = "Roll history", values = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9}, names = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"}},
-	{key = "replayTutorial", label = "Replay tutorial"}, -- no values, so A runs it instead
+	-- These have no values, so A opens them instead
+	{key = "replayTutorial", label = "Replay tutorial", hint = "A: Start    B: Done"},
+	{key = "credits", label = "Credits", hint = "A: View    B: Done"},
+}
+
+-- The README has the links for these
+local credits <const> = {
+	{"Coin sound", "Coin Flip by bone666138, CC BY 4.0"},
+	{"", "(edited for the app)"},
+	{"Dice sound", "D20 Rolling by SeanMPorio, CC0"},
+	{"d20 art", "Twenty sided dice by wirelizard, CC0"},
+	{"Font", "Roobert, Playdate SDK, CC BY 4.0"},
 }
 
 local VOLUME_LEVELS <const> = {[0] = 0, [1] = 0.25, [2] = 0.5, [3] = 1}
@@ -32,6 +44,7 @@ local lastDie = nil
 local tutorialDone = false
 local selectedRow = 1
 local isOpen = false
+local showingCredits = false
 
 Settings = {
 	onChange = nil, -- called with the key of whatever just changed
@@ -106,6 +119,7 @@ end
 
 function Settings.open()
 	selectedRow = 1
+	showingCredits = false
 	isOpen = true
 	applyDisplay() -- the tutorial might be previewing dark mode
 end
@@ -127,6 +141,13 @@ local function changeSelected(step)
 end
 
 function Settings.update()
+	if showingCredits then
+		if playdate.buttonJustPressed(playdate.kButtonB) then
+			showingCredits = false
+		end
+		return
+	end
+
 	if playdate.buttonJustPressed(playdate.kButtonB) then
 		close()
 	elseif playdate.buttonJustPressed(playdate.kButtonA) and rows[selectedRow].key == "replayTutorial" then
@@ -134,6 +155,8 @@ function Settings.update()
 		if Settings.onReplayTutorial then
 			Settings.onReplayTutorial()
 		end
+	elseif playdate.buttonJustPressed(playdate.kButtonA) and rows[selectedRow].key == "credits" then
+		showingCredits = true
 	elseif playdate.buttonJustPressed(playdate.kButtonUp) then
 		selectedRow = (selectedRow - 2) % #rows + 1
 	elseif playdate.buttonJustPressed(playdate.kButtonDown) then
@@ -145,17 +168,35 @@ function Settings.update()
 	end
 end
 
+local function drawCredits()
+	gfx.drawTextAligned("Vantage PD", SCREEN_WIDTH / 2, 2, kTextAlignment.center)
+	gfx.drawTextAligned("by Scott Mendenko", SCREEN_WIDTH / 2, 31, kTextAlignment.center)
+
+	local smallFont = gfx.getSystemFont()
+	for i, credit in ipairs(credits) do
+		local y = 70 + (i - 1) * 25
+		smallFont:drawText(credit[1], MARGIN, y)
+		smallFont:drawTextAligned(credit[2], SCREEN_WIDTH - MARGIN, y, kTextAlignment.right)
+	end
+
+	gfx.drawTextAligned("B: Back", SCREEN_WIDTH / 2, HINT_Y, kTextAlignment.center)
+end
+
 function Settings.draw(font)
 	gfx.clear()
 	if not font then return end
 	gfx.setFont(font)
+	if showingCredits then
+		drawCredits()
+		return
+	end
 
 	local textOffset = (ROW_HEIGHT - font:getHeight()) / 2
-	gfx.drawTextAligned("Settings", SCREEN_WIDTH / 2, 8, kTextAlignment.center)
+	gfx.drawTextAligned("Settings", SCREEN_WIDTH / 2, 2, kTextAlignment.center)
 
 	-- Comes from pdxinfo, so there's nothing to update here for a new release
 	local smallFont = gfx.getSystemFont()
-	smallFont:drawTextAligned("v" .. playdate.metadata.version, SCREEN_WIDTH - MARGIN, 12, kTextAlignment.right)
+	smallFont:drawTextAligned("v" .. playdate.metadata.version, SCREEN_WIDTH - MARGIN, 8, kTextAlignment.right)
 
 	for i, row in ipairs(rows) do
 		local y = FIRST_ROW_Y + (i - 1) * ROW_HEIGHT
@@ -164,7 +205,8 @@ function Settings.draw(font)
 			if row.values then
 				valueText = "< " .. valueText .. " >"
 			end
-			gfx.fillRoundRect(MARGIN - 10, y, SCREEN_WIDTH - (MARGIN - 10) * 2, ROW_HEIGHT, 6)
+			-- Starts a little low so it doesn't cut off letters like p and y in the row above
+			gfx.fillRoundRect(MARGIN - 10, y + 2, SCREEN_WIDTH - (MARGIN - 10) * 2, ROW_HEIGHT, 6)
 			gfx.setImageDrawMode(gfx.kDrawModeFillWhite)
 		end
 		gfx.drawText(row.label, MARGIN, y + textOffset)
@@ -172,6 +214,6 @@ function Settings.draw(font)
 		gfx.setImageDrawMode(gfx.kDrawModeCopy)
 	end
 
-	local hint = rows[selectedRow].values and "A: Change    B: Done" or "A: Start    B: Done"
-	gfx.drawTextAligned(hint, SCREEN_WIDTH / 2, 205, kTextAlignment.center)
+	local hint = rows[selectedRow].hint or "A: Change    B: Done"
+	gfx.drawTextAligned(hint, SCREEN_WIDTH / 2, HINT_Y, kTextAlignment.center)
 end

@@ -27,7 +27,7 @@ Press the Playdate's Menu button and pick "settings". From there you can change:
 - Whether the app remembers your last die
 - How many recent rolls show in the top left corner, up to 9. It starts at 0, which is off
 
-Up and Down move around, Left, Right or A change things, and B takes you back to your dice. Your choices are saved for next time. If you want another look at the tutorial, pick "Replay tutorial" at the bottom and press A.
+Up and Down move around, Left, Right or A change things, and B takes you back to your dice. Your choices are saved for next time. If you want another look at the tutorial, pick "Replay tutorial" and press A. "Credits" is right below it.
 
 ## The dice
 
