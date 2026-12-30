@@ -10,6 +10,9 @@ build/
 # Playdate Simulator crash reporting
 .sentry-native/
 
+# itch.io page files
+Art/itch/
+
 # OS generated files
 .DS_Store
 .DS_Store?
