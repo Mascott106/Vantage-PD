@@ -1,4 +1,6 @@
 import "CoreLibs/graphics"
+import "polyhedra"
+import "flatdice"
 import "settings"
 import "intro"
 import "tutorial"
@@ -6,17 +8,16 @@ import "tutorial"
 -- =============================
 -- Dice Visual & Game Config  --
 -- =============================
-local SHAPE_SIZE = 100 -- Default base size for shapes
-local diceVisuals = {
-	Coin = {size = SHAPE_SIZE, spacing = 1.0},
-	d4 = {size = SHAPE_SIZE, spacing = .8},
-	d6 = {size = SHAPE_SIZE, spacing = 1.0},
-	d8 = {size = SHAPE_SIZE, spacing = 1.1},
-	d10 = {size = SHAPE_SIZE, spacing = 1.1},
-	d12 = {size = SHAPE_SIZE, spacing = 1.1},
-	d20 = {size = SHAPE_SIZE, spacing = 1.1},
-	d100 = {size = SHAPE_SIZE, spacing = 1.1},
-}
+local DICE_Y = 111 -- middle of the dice
+local PAIR_SPACING = 106 -- between two 3D dice side by side
+local COIN_SIZE = 100
+
+-- In 3D, the d100 is two d10s with the result between them. With advantage or disadvantage
+-- there are two rows of that, so everything gets smaller to fit
+local D100_RADIUS, D100_SMALL_RADIUS = 45, 34
+local D100_SPREAD, D100_SMALL_SPREAD = 68, 60 -- from the result to each d10
+local D100_ROW_SHIFT = 32 -- how far each row moves from the middle
+local D100_ROWS_DROP = 5 -- two rows sit a little lower, to stay clear of the name
 
 local gfx <const> = playdate.graphics
 local SCREEN_WIDTH <const> = 400
@@ -25,13 +26,13 @@ local SCREEN_HEIGHT <const> = 240
 -- Define our dice types
 local diceTypes = {
 	{name = "Coin", sides = 2},
-	{name = "d4", sides = 4, shape = "triangle"},
-	{name = "d6", sides = 6, shape = "square"},
-	{name = "d8", sides = 8, shape = "octagon"},
-	{name = "d10", sides = 10, shape = "pentagon"},
-	{name = "d12", sides = 12, shape = "dodecagon"},
-	{name = "d20", sides = 20, shape = "icosahedron"},
-	{name = "d100", sides = 100, shape = "pentacontagon"}
+	{name = "d4", sides = 4},
+	{name = "d6", sides = 6},
+	{name = "d8", sides = 8},
+	{name = "d10", sides = 10, tightFit = true}, -- needs a smaller number in 3D
+	{name = "d12", sides = 12},
+	{name = "d20", sides = 20, tightFit = true},
+	{name = "d100", sides = 100}
 }
 
 -- Variables to store our current state
@@ -48,17 +49,18 @@ local MAX_DEVIATION = 1.3 -- Maximum playback rate (increased variation)
 local ROLL_SOUND_PATH = "sound/roll_adpcm.wav"
 local FLIP_SOUND_PATH = "sound/flip_adpcm.wav"
 
--- Roll animation: a quick hop and rattle, then a bold outline when it lands.
+-- Roll animation: a hop, a rattle and a tumble, then a bold outline when it lands.
 -- Every die picks its own values from these ranges on every roll
-local ROLL_TIME_MIN, ROLL_TIME_MAX = 220, 300 -- ms
+local ROLL_TIME_MIN, ROLL_TIME_MAX = 450, 600 -- ms
+local QUICK_TIME_MIN, QUICK_TIME_MAX = 220, 300 -- for coins and 2D dice, since they don't tumble
 local PAIR_GAP_MIN, PAIR_GAP_MAX = 50, 90 -- ms between two dice landing
-local HOP_MIN, HOP_MAX = 4, 8 -- any higher and it bumps into the die name
+local HOP_MIN, HOP_MAX = 3, 5 -- any higher and it bumps into the die name
 local SHAKE_MIN, SHAKE_MAX = 2, 4
 local THUD_TIME = 50 -- ms with a 3px outline after landing, 2 or 3 frames
 local SETTLE_TIME = 40 -- ms at 2px after that, 2 frames
-local FLICKER_TIME = 40 -- ms between numbers while rolling
+local FLICKER_TIME = 40 -- ms between numbers while a 2D die rolls
 
--- How long the second die takes to slide out from behind the first, or back in
+-- How long the second die (or d100 row) takes to slide out from behind the first, or back in
 local SLIDE_TIME = 180 -- ms
 
 -- Switching dice slides the old one off one side while the new one follows it in
@@ -84,6 +86,7 @@ local advantageNumber = 0
 -- Sliding the second die in and out. 0 is tucked away, 1 is fully out
 local slideFrom, slideTo, slideStart = 0, 0, 0
 local leavingNumber = 0 -- what the second die shows while it slides away
+local bottomRowWon = false -- only for the 3D d100, where either row can be the one that counts
 
 -- Sliding between dice when you switch
 local switchFrom, switchStart = 0, 0
@@ -95,122 +98,8 @@ local rollHistory = {}
 
 -- When the current roll started, nil if nothing has been rolled
 local rollStart = nil
-local motions = {} -- how each die is moving, left one first
-
--- Shape drawing functions
-local solidShape = false -- fill in the die so it covers whatever's behind it
-
-local function drawShapePolygon(polygon)
-	if solidShape then
-		polygon:close()
-		gfx.setColor(gfx.getBackgroundColor())
-		gfx.fillPolygon(polygon)
-		gfx.setColor(gfx.kColorBlack)
-	end
-	gfx.drawPolygon(polygon)
-end
-
-local function drawSquare(x, y, size)
-	-- Scale up so the diagonal matches the diameter of polygons
-	local scale = math.sqrt(2)
-	local halfSize = (size * scale) / 2
-	if solidShape then
-		gfx.setColor(gfx.getBackgroundColor())
-		gfx.fillRect(x - halfSize, y - halfSize, size * scale, size * scale)
-		gfx.setColor(gfx.kColorBlack)
-	end
-	gfx.drawRect(x - halfSize, y - halfSize, size * scale, size * scale)
-end
-
-local function drawTriangle(x, y, size)
-	-- Scale up so the height matches the diameter of polygons
-	local scale = 1.15
-	local s = size * scale
-	local p1 = playdate.geometry.point.new(x, y - s/2)  -- top
-	local p2 = playdate.geometry.point.new(x - s/2, y + s/2)  -- bottom left
-	local p3 = playdate.geometry.point.new(x + s/2, y + s/2)   -- bottom right
-	
-	if p1 and p2 and p3 then
-		local points = {p1, p2, p3}
-		table.insert(points, playdate.geometry.point.new(p1.x, p1.y))
-		local polygon = playdate.geometry.polygon.new(points)
-		if polygon then
-			drawShapePolygon(polygon)
-		end
-	end
-end
-
-local function drawPentagon(x, y, size)
-	local points = {}
-	for i = 0, 4 do
-		local angle = (i * 2 * math.pi / 5) - math.pi/2
-		table.insert(points, playdate.geometry.point.new(
-			x + size * math.cos(angle),
-			y + size * math.sin(angle)
-		))
-	end
-	table.insert(points, points[1])
-	local polygon = playdate.geometry.polygon.new(points)
-	drawShapePolygon(polygon)
-end
-
-local function drawOctagon(x, y, size)
-	local points = {}
-	for i = 0, 7 do
-		local angle = (i * 2 * math.pi / 8) - math.pi/8
-		table.insert(points, playdate.geometry.point.new(
-			x + size * math.cos(angle),
-			y + size * math.sin(angle)
-		))
-	end
-	table.insert(points, points[1])
-	local polygon = playdate.geometry.polygon.new(points)
-	drawShapePolygon(polygon)
-end
-
-local function drawDodecagon(x, y, size)
-	-- Draw a hexagon for a more visually distinct d12
-	local points = {}
-	for i = 0, 5 do
-		local angle = (i * 2 * math.pi / 6)
-		table.insert(points, playdate.geometry.point.new(
-			x + size * math.cos(angle),
-			y + size * math.sin(angle)
-		))
-	end
-	table.insert(points, points[1])
-	local polygon = playdate.geometry.polygon.new(points)
-	drawShapePolygon(polygon)
-end
-
-local function drawIcosahedron(x, y, size)
-	-- Draw a decagon (10-sided polygon) for the d20
-	local points = {}
-	for i = 0, 9 do
-		local angle = (i * 2 * math.pi / 10)
-		table.insert(points, playdate.geometry.point.new(
-			x + size * math.cos(angle),
-			y + size * math.sin(angle)
-		))
-	end
-	table.insert(points, points[1])
-	local polygon = playdate.geometry.polygon.new(points)
-	drawShapePolygon(polygon)
-end
-
-local function drawPentacontagon(x, y, size)
-	local points = {}
-	for i = 0, 49 do
-		local angle = (i * 2 * math.pi / 50)
-		table.insert(points, playdate.geometry.point.new(
-			x + size * math.cos(angle),
-			y + size * math.sin(angle)
-		))
-	end
-	table.insert(points, points[1])
-	local polygon = playdate.geometry.polygon.new(points)
-	drawShapePolygon(polygon)
-end
+local motions = {} -- how each die is moving, left one first. The 3D d100 has two for each row
+local tilts = {} -- how each die sits, in the same order, so they don't all look the same
 
 -- How far the back of the coin peeks out, so it has some thickness
 local COIN_EDGE_X, COIN_EDGE_Y = 4, 2
@@ -238,27 +127,14 @@ local function drawCoin(x, y, width, size)
 	gfx.drawEllipseInRect(left, top, width, size)
 end
 
--- Map shape names to draw functions. The coin isn't here since drawDie handles it
-local shapeDrawFunctions = {
-	square = drawSquare,
-	triangle = drawTriangle,
-	pentagon = drawPentagon,
-	octagon = drawOctagon,
-	dodecagon = drawDodecagon,
-	icosahedron = drawIcosahedron,
-	pentacontagon = drawPentacontagon
-}
-
 -- Plays the roll or flip sound using the player's settings
 local function playDiceSound()
 	local rate = 1
 	if Settings.get("varyPitch") then
 		rate = MIN_DEVIATION + (math.random() * (MAX_DEVIATION - MIN_DEVIATION))
 	end
-	local volume = Settings.getVolume()
 	local diceSound = currentDice.name == "Coin" and flipSound or rollSound
-	if diceSound and volume > 0 then
-		diceSound:setVolume(volume)
+	if diceSound then
 		diceSound:setRate(rate)
 		diceSound:play()
 	end
@@ -289,34 +165,62 @@ local function randomBetween(low, high)
 end
 
 local function newMotion()
+	local isQuick = currentDice.name == "Coin" or not Settings.get("dice3D")
 	return {
-		time = randomBetween(ROLL_TIME_MIN, ROLL_TIME_MAX),
+		time = isQuick and randomBetween(QUICK_TIME_MIN, QUICK_TIME_MAX) or randomBetween(ROLL_TIME_MIN, ROLL_TIME_MAX),
 		hop = randomBetween(HOP_MIN, HOP_MAX),
 		bounces = math.random(1, 2),
 		shake = randomBetween(SHAKE_MIN, SHAKE_MAX) * (math.random(1, 2) == 1 and 1 or -1),
 		wiggles = randomBetween(2.5, 4.5),
 		flips = math.random(2, 4), -- only coins use this
-		number = math.random(1, currentDice.sides),
+		axis = Polyhedra.randomAxis(), -- for 3D dice
+		number = math.random(1, currentDice.sides), -- what a 2D die is flickering through
 		step = 0,
 	}
 end
 
+-- How many dice it takes to make one result
+local function getDicePerResult()
+	return currentDice.name == "d100" and Settings.get("dice3D") and 2 or 1
+end
+
+local function newTilt()
+	if currentDice.name == "Coin" then return nil end
+	if currentDice.name == "d100" then
+		return Polyhedra.randomTilt("d10", 0.5) -- numbers this small need all the room they can get
+	end
+	return Polyhedra.randomTilt(currentDice.name)
+end
+
+-- Enough for the most dice we ever show
+local function newTilts()
+	return {newTilt(), newTilt(), newTilt(), newTilt()}
+end
+
 local function startRoll(now)
 	rollStart = now
-	motions = {newMotion()}
-	if advantageMode then
-		motions[2] = newMotion()
-		-- Hold one back so they never land together
-		local late = motions[math.random(1, 2)]
-		local early = late == motions[1] and motions[2] or motions[1]
-		late.time = early.time + randomBetween(PAIR_GAP_MIN, PAIR_GAP_MAX)
+	motions = {}
+	for i = 1, getDicePerResult() * (advantageMode and 2 or 1) do
+		motions[i] = newMotion()
+		motions[i].oldTilt = tilts[i]
+		tilts[i] = newTilt()
+	end
+
+	-- Space out the landings in a random order so no two hit together
+	local waiting = {table.unpack(motions)}
+	local last = table.remove(waiting, math.random(#waiting))
+	while #waiting > 0 do
+		local nextUp = table.remove(waiting, math.random(#waiting))
+		nextUp.time = last.time + randomBetween(PAIR_GAP_MIN, PAIR_GAP_MAX)
+		last = nextUp
 	end
 end
 
-local function isRolling()
+-- Whether any of these are still moving
+local function isRolling(rolls)
 	if not rollStart then return false end
 	local elapsed = playdate.getCurrentTimeMilliseconds() - rollStart
-	for _, motion in ipairs(motions) do
+	for _, motion in ipairs(rolls) do
 		if elapsed < motion.time then return true end
 	end
 	return false
@@ -348,10 +252,16 @@ local function setAdvantageMode(mode)
 	currentNumber, leavingNumber = getPairNumbers()
 	if mode then
 		leavingNumber = 0
-		motions[2] = nil -- the second die starts out blank
+		-- The second die starts out blank
+		for i = #motions, getDicePerResult() + 1, -1 do
+			motions[i] = nil
+		end
 	end
 	advantageMode = mode
 	advantageNumber = 0
+	if getSlide() == 0 then
+		bottomRowWon = false -- new rows always come in underneath
+	end
 
 	local target = mode and 1 or 0
 	if target ~= slideTo then
@@ -373,7 +283,7 @@ end
 local function selectDie(index, direction)
 	if direction then
 		local left, right = getPairNumbers()
-		leavingDice = {dice = currentDice, slide = getSlide(), left = left, right = right, direction = direction}
+		leavingDice = {dice = currentDice, slide = getSlide(), left = left, right = right, direction = direction, bottomRowWon = bottomRowWon, tilts = tilts}
 		-- Start from wherever the old one is, in case it was still sliding in
 		switchFrom = getSwitchShift() + direction * SWITCH_DISTANCE
 		switchStart = playdate.getCurrentTimeMilliseconds()
@@ -384,10 +294,13 @@ local function selectDie(index, direction)
 	currentDiceIndex = (index - 1) % #diceTypes + 1
 	currentDice = diceTypes[currentDiceIndex]
 	rollStart = nil
+	motions = {}
+	tilts = newTilts()
 	currentNumber = 0
 	advantageNumber = 0
 	advantageMode = nil
 	slideFrom, slideTo, leavingNumber = 0, 0, 0
+	bottomRowWon = false
 end
 
 local SAMPLE_HISTORY <const> = {"d20: 17", "d6: 4", "Heads"} -- for the tutorial
@@ -460,10 +373,16 @@ local function setupSettings()
 		end
 	end
 
-	-- Play a sample so you can hear what you picked
+	tilts = newTilts()
+
 	Settings.onChange = function(key)
-		if key == "volume" or key == "varyPitch" then
-			playDiceSound()
+		if key == "varyPitch" then
+			playDiceSound() -- so you can hear what you picked
+		elseif key == "dice3D" then
+			-- 2D and 3D roll differently, so land anything still moving
+			rollStart = nil
+			motions = {}
+			bottomRowWon = false -- 2D puts the winner first, so keep it first in 3D too
 		end
 	end
 
@@ -524,6 +443,8 @@ local function updateGame()
 		currentNumber = (math.random(1, currentDice.sides) + math.floor(uptime / 1000)) % currentDice.sides + 1
 		if advantageMode then
 			advantageNumber = (math.random(1, currentDice.sides) + math.floor(uptime / 500)) % currentDice.sides + 1
+			-- The rows stay in the order they were rolled
+			bottomRowWon = getDicePerResult() == 2 and getPairNumbers() ~= currentNumber
 		else
 			advantageNumber = 0
 		end
@@ -536,6 +457,7 @@ local function updateGame()
 		if Welcome.isActive() then
 			-- The spinning d20 is the one rolling, so land when it stops
 			motions[1].time = Welcome.roll(uptime)
+			tilts[1] = Polyhedra.makeTilt("d20") -- it always stops level
 		end
 	end
 
@@ -547,79 +469,172 @@ local function updateGame()
 		selectDie(currentDiceIndex - 1, -1)
 	end
 
-	Tutorial.update(isRolling() or getSlide() ~= slideTo or getSwitchShift() ~= 0)
+	Tutorial.update(isRolling(motions) or getSlide() ~= slideTo or getSwitchShift() ~= 0)
 end
 
--- Draws one die and its number. Index picks which motion it follows, nil keeps it still
-local function drawDie(dice, index, x, y, size, number, solid)
-	local isCoin = dice.name == "Coin"
-	local text = ""
-	if number > 0 then
-		text = isCoin and (number == 1 and "HEADS" or "TAILS") or tostring(number)
+local STILL <const> = {0, 0, 1} -- any axis works when it isn't spinning
+
+-- Digits sit a bit high in their line, so this evens them out.
+-- Hollow ones are for rolls that don't count
+local function drawNumber(font, text, x, y, hollow)
+	local height = font:getHeight()
+	local width = font:getTextWidth(text) - font:getTracking() -- the last digit has a gap after it too
+	x = math.floor(x - width / 2 + 0.5)
+	y = math.floor(y - height / 2 + height // 10 + 0.5)
+	if not hollow then
+		font:drawText(text, x, y)
+		return
 	end
 
-	local motion = rollStart and index and motions[index]
-	local elapsed = motion and playdate.getCurrentTimeMilliseconds() - rollStart
-	local rolling = motion and elapsed < motion.time
-	local coinWidth = size
+	-- Nudge it each way for the outline, then clear out the middle
+	font:drawText(text, x - 1, y)
+	font:drawText(text, x + 1, y)
+	font:drawText(text, x, y - 1)
+	font:drawText(text, x, y + 1)
+	gfx.setImageDrawMode(gfx.kDrawModeFillWhite)
+	font:drawText(text, x, y)
+	gfx.setImageDrawMode(gfx.kDrawModeCopy)
+end
 
-	if rolling then
+-- Works out where a die is in its roll. Motion is nil if it's just sitting there.
+-- Gives back its position, how far through the roll it is (nil once it lands) and its outline
+local function followMotion(motion, x, y)
+	if not motion or not rollStart then return x, y, nil, 1 end
+	local elapsed = playdate.getCurrentTimeMilliseconds() - rollStart
+
+	if elapsed < motion.time then
 		local progress = elapsed / motion.time
-		local settle = 1 - progress
 		local bounce = math.abs(math.sin(math.pi * motion.bounces * progress))
 		if progress * motion.bounces > 1 then bounce = bounce * 0.5 end -- second bounce is smaller
 		y = math.floor(y - motion.hop * bounce + 0.5)
-		x = math.floor(x + motion.shake * math.sin(2 * math.pi * motion.wiggles * progress) * settle + 0.5)
+		x = math.floor(x + motion.shake * math.sin(2 * math.pi * motion.wiggles * progress) * (1 - progress) + 0.5)
+		return x, y, progress, 1
+	end
 
+	-- Thick outline on landing, then ease back to normal
+	local landed = elapsed - motion.time
+	if landed < THUD_TIME then return x, y, nil, 3 end
+	if landed < THUD_TIME + SETTLE_TIME then return x, y, nil, 2 end
+	return x, y, nil, 1
+end
+
+local function drawFlippingCoin(motion, x, y, number)
+	local progress, lineWidth
+	x, y, progress, lineWidth = followMotion(motion, x, y)
+	x = x - COIN_EDGE_X / 2 -- keep the whole coin, edge included, centered
+
+	-- Squashing it side to side makes it look like it's flipping
+	local width = COIN_SIZE
+	if progress then
+		width = math.max(4, COIN_SIZE * math.abs(math.cos(math.pi * motion.flips * progress)))
+	end
+	gfx.setLineWidth(lineWidth)
+	drawCoin(x, y, width, COIN_SIZE)
+	gfx.setLineWidth(1)
+
+	if not progress and number > 0 then
+		local text = number == 1 and "HEADS" or "TAILS"
+		fontUI:drawText(text, x - fontUI:getTextWidth(text) / 2, y - fontUI:getHeight() / 2)
+	end
+end
+
+-- Draws a die with its number on the front. The number waits until it lands
+local function drawDie(solid, motion, tilt, x, y, radius, font, text, hollow)
+	local progress, lineWidth
+	x, y, progress, lineWidth = followMotion(motion, x, y)
+
+	-- One full turn, slowing down as it goes, so it always ends up back at rest
+	local turned = progress and 1 - (1 - progress) ^ 2 or 0
+	if progress then
+		tilt = Polyhedra.blendTilts(motion.oldTilt, tilt, turned)
+	end
+	local labelX, labelY = Polyhedra.draw(solid, x, y, radius, tilt, 2 * math.pi * turned, progress and motion.axis or STILL, lineWidth)
+	if not progress then
+		drawNumber(font, text, labelX, labelY, hollow)
+	end
+end
+
+-- The 2D version. Its number flickers while it rolls
+local function drawFlatDie(dice, motion, x, y, number, hollow)
+	local progress, lineWidth
+	x, y, progress, lineWidth = followMotion(motion, x, y)
+	local labelX, labelY = FlatDice.draw(dice.name, x, y, lineWidth)
+	if progress then
 		-- Never the same number twice in a row, or small dice look stuck
-		local step = math.floor(elapsed / FLICKER_TIME)
+		local step = progress * motion.time // FLICKER_TIME
 		if step ~= motion.step then
 			motion.step = step
 			motion.number = (motion.number - 1 + math.random(1, dice.sides - 1)) % dice.sides + 1
 		end
-		text = isCoin and "" or tostring(motion.number)
-		coinWidth = math.max(4, size * math.abs(math.cos(math.pi * motion.flips * progress)))
-	elseif motion then
-		-- Thick outline on landing, then ease back to normal
-		local landed = elapsed - motion.time
-		if landed < THUD_TIME then
-			gfx.setLineWidth(3)
-		elseif landed < THUD_TIME + SETTLE_TIME then
-			gfx.setLineWidth(2)
-		end
+		number = motion.number
 	end
-
-	if isCoin then
-		-- Squashing it side to side makes it look like it's flipping
-		x = x - COIN_EDGE_X / 2 -- keep the whole coin, edge included, centered
-		drawCoin(x, y, coinWidth, size)
-	else
-		solidShape = solid
-		shapeDrawFunctions[dice.shape](x, y, size/2)
-		solidShape = false
+	if number > 0 then
+		drawNumber(fontResult, tostring(number), labelX, labelY, hollow)
 	end
-	gfx.setLineWidth(1)
-
-	local font = isCoin and fontUI or fontResult
-	if not font then return end
-	if dice.shape == "triangle" then y = y + size * 0.15 end
-	font:drawText(text, x - font:getTextWidth(text)/2, y - font:getHeight()/2)
 end
 
--- Draws a die, or two side by side if the second one is out at all
-local function drawDice(dice, x, slide, left, right, isLeaving)
-	local y = SCREEN_HEIGHT / 2 - 10
-	local visuals = diceVisuals[dice.name] or {size = SHAPE_SIZE, spacing = 1.0}
-	local offset = 0
-	if slide > 0 then
-		-- The right one is drawn first so it slides behind the left
-		offset = visuals.size * visuals.spacing / 2
-		if slide < 1 then
-			offset = math.floor(offset * slide + 0.5)
-		end
-		drawDie(dice, not isLeaving and 2 or nil, x + offset, y, visuals.size, right)
+-- Two d10s with the result between them, like 50, 52, 2. A 00 and a 0 make 100
+local function drawD100Row(x, y, slide, number, tensMotion, onesMotion, tensTilt, onesTilt, showResult, doesntCount)
+	local radius = D100_RADIUS + (D100_SMALL_RADIUS - D100_RADIUS) * slide
+	local spread = math.floor(D100_SPREAD + (D100_SMALL_SPREAD - D100_SPREAD) * slide + 0.5)
+	-- These are too small to hollow out, so go from bold to thin instead
+	local font = gfx.getSystemFont(doesntCount and gfx.font.kVariantNormal or gfx.font.kVariantBold)
+	local tens, ones, result = "", "", ""
+	if number > 0 then
+		tens = string.format("%d0", number // 10 % 10)
+		ones = tostring(number % 10)
+		result = tostring(number)
 	end
-	drawDie(dice, not isLeaving and 1 or nil, x - offset, y, visuals.size, left, slide > 0 and slide < 1)
+	drawDie("d10", tensMotion, tensTilt, x - spread, y, radius, font, tens)
+	drawDie("d10", onesMotion, onesTilt, x + spread, y, radius, font, ones)
+
+	-- Don't give it away until both have landed
+	local _, _, tensProgress = followMotion(tensMotion, x, y)
+	local _, _, onesProgress = followMotion(onesMotion, x, y)
+	if showResult and not tensProgress and not onesProgress then
+		drawNumber(fontResult, result, x, y, doesntCount)
+	end
+end
+
+-- Draws a die, or two if the second one is out at all. The first one is the one that counts.
+-- The second is drawn first so it slides out from behind
+local function drawDice(dice, x, slide, first, second, rolls, sitting, firstBelow)
+	if dice.name == "Coin" then
+		drawFlippingCoin(rolls[1], x, DICE_Y, first)
+		return
+	end
+
+	-- Wait for both to land before showing which one lost
+	local secondLost = second > 0 and not isRolling(rolls)
+
+	if not Settings.get("dice3D") then
+		local offset = math.floor(FlatDice.getSpacing(dice.name) / 2 * slide + 0.5)
+		if slide > 0 then
+			drawFlatDie(dice, rolls[2], x + offset, DICE_Y, second, secondLost)
+		end
+		drawFlatDie(dice, rolls[1], x - offset, DICE_Y, first)
+		return
+	end
+
+	if dice.name == "d100" then
+		-- No room to go sideways, so the second row slides down instead
+		local y = DICE_Y + D100_ROWS_DROP * slide
+		local shift = D100_ROW_SHIFT * slide * (firstBelow and -1 or 1)
+		if slide > 0 then
+			-- Its result would run into the other one on the way
+			drawD100Row(x, math.floor(y + shift + 0.5), slide, second, rolls[3], rolls[4], sitting[3], sitting[4], slide == 1, secondLost)
+		end
+		drawD100Row(x, math.floor(y - shift + 0.5), slide, first, rolls[1], rolls[2], sitting[1], sitting[2], true)
+		return
+	end
+
+	local radius = Polyhedra.RADIUS[dice.name]
+	local font = dice.tightFit and fontUI or fontResult
+	local offset = math.floor(PAIR_SPACING / 2 * slide + 0.5)
+	if slide > 0 then
+		drawDie(dice.name, rolls[2], sitting[2], x + offset, DICE_Y, radius, font, second > 0 and tostring(second) or "", secondLost)
+	end
+	drawDie(dice.name, rolls[1], sitting[1], x - offset, DICE_Y, radius, font, first > 0 and tostring(first) or "")
 end
 
 local function drawGame()
@@ -642,15 +657,15 @@ local function drawGame()
 	drawModeLabel()
 
 	-- Practice rolls aren't in the history, so there's nothing to hide
-	drawHistory(isRolling() and not Tutorial.isActive())
+	drawHistory(isRolling(motions) and not Tutorial.isActive())
 
 	local shift = getSwitchShift()
 	if shift ~= 0 then
 		local x = SCREEN_WIDTH / 2 + shift - leavingDice.direction * SWITCH_DISTANCE
-		drawDice(leavingDice.dice, x, leavingDice.slide, leavingDice.left, leavingDice.right, true)
+		drawDice(leavingDice.dice, x, leavingDice.slide, leavingDice.left, leavingDice.right, {}, leavingDice.tilts, leavingDice.bottomRowWon)
 	end
 	local left, right = getPairNumbers()
-	drawDice(currentDice, SCREEN_WIDTH / 2 + shift, getSlide(), left, right)
+	drawDice(currentDice, SCREEN_WIDTH / 2 + shift, getSlide(), left, right, motions, tilts, bottomRowWon)
 
 	if Tutorial.isActive() then
 		Tutorial.draw(fontUI)

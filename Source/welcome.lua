@@ -1,48 +1,28 @@
-import "CoreLibs/graphics"
 import "CoreLibs/easing"
-
-local gfx <const> = playdate.graphics
+import "polyhedra"
+import "settings"
 
 -- The spinning d20 that opens the tutorial. It drops in, spins until you roll,
--- then stops point first. From there its outline is the same 10-sided shape
--- as the regular d20, so the real die can take over without a jump
+-- then stops the same way the regular d20 sits, so the real die can take over
+-- without a jump
 local DROP_TIME <const> = 900 -- ms
 local SPIN_TIME <const> = 2400 -- ms for one full turn while it waits
 local STOP_TIME <const> = 800 -- ms from pressing A to showing the number
 local HOP <const> = 20 -- how high it jumps when you roll
 local CENTER_X <const> = 200
-local CENTER_Y <const> = 110
+local CENTER_Y <const> = 111 -- same as DICE_Y in main.lua
 local START_Y <const> = -60
 local FULL_TURN <const> = 2 * math.pi
 
--- The outline should end up as wide as the regular d20, which has a radius of 50
-local RING <const> = 2 / math.sqrt(5)
-local RADIUS <const> = 50 / RING
-
--- Corners: one in front, two rings of five, and one in back
-local corners <const> = {{0, 0, 1}}
-for ring = 0, 1 do
-	for i = 0, 4 do
-		local angle = (i * 2 + ring) * math.pi / 5
-		corners[#corners + 1] = {RING * math.cos(angle), RING * math.sin(angle), (1 - ring * 2) / math.sqrt(5)}
-	end
-end
-corners[12] = {0, 0, -1}
-
-local faces <const> = {}
-for i = 0, 4 do
-	local front, nextFront = 2 + i, 2 + (i + 1) % 5
-	local back, nextBack = 7 + i, 7 + (i + 1) % 5
-	faces[#faces + 1] = {1, front, nextFront}
-	faces[#faces + 1] = {front, back, nextFront}
-	faces[#faces + 1] = {back, nextBack, nextFront}
-	faces[#faces + 1] = {12, back, nextBack}
-end
-
 -- It spins around a tilted line so you see every side
 local axisLength <const> = math.sqrt(0.4 ^ 2 + 0.9 ^ 2 + 0.25 ^ 2)
-local AXIS_X <const>, AXIS_Y <const>, AXIS_Z <const> = 0.4 / axisLength, 0.9 / axisLength, 0.25 / axisLength
+local AXIS <const> = {0.4 / axisLength, 0.9 / axisLength, 0.25 / axisLength}
 
+local LEVEL <const> = Polyhedra.makeTilt("d20")
+
+-- For 2D dice it stops point first instead, since that gives it the same outline as the flat d20
+local POINT_FIRST <const> = Polyhedra.makeTilt("d20", 0, -37.377, 18)
+local POINT_FIRST_RADIUS <const> = 25 * math.sqrt(5)
 local active = false
 local dropStart = nil
 local stopStart = nil
@@ -82,28 +62,6 @@ function Welcome.roll(now)
 	return STOP_TIME
 end
 
-local function drawD20(x, y, angle)
-	local cos, sin = math.cos(angle), math.sin(angle)
-	local xs, ys, zs = {}, {}, {}
-	for i, corner in ipairs(corners) do
-		local cx, cy, cz = corner[1], corner[2], corner[3]
-		local along = (AXIS_X * cx + AXIS_Y * cy + AXIS_Z * cz) * (1 - cos)
-		xs[i] = x + RADIUS * (cx * cos + (AXIS_Y * cz - AXIS_Z * cy) * sin + AXIS_X * along)
-		ys[i] = y + RADIUS * (cy * cos + (AXIS_Z * cx - AXIS_X * cz) * sin + AXIS_Y * along)
-		zs[i] = cz * cos + (AXIS_X * cy - AXIS_Y * cx) * sin + AXIS_Z * along
-	end
-
-	-- Only the sides facing you
-	for _, face in ipairs(faces) do
-		local a, b, c = face[1], face[2], face[3]
-		if zs[a] + zs[b] + zs[c] > 0 then
-			gfx.drawLine(xs[a], ys[a], xs[b], ys[b])
-			gfx.drawLine(xs[b], ys[b], xs[c], ys[c])
-			gfx.drawLine(xs[c], ys[c], xs[a], ys[a])
-		end
-	end
-end
-
 function Welcome.draw()
 	local now = playdate.getCurrentTimeMilliseconds()
 	if not dropStart then
@@ -120,5 +78,9 @@ function Welcome.draw()
 	elseif Welcome.isDropping() then
 		y = playdate.easingFunctions.outBounce(now - dropStart, START_Y, CENTER_Y - START_Y, DROP_TIME)
 	end
-	drawD20(CENTER_X, y, angle)
+	if Settings.get("dice3D") then
+		Polyhedra.draw("d20", CENTER_X, y, Polyhedra.RADIUS.d20, LEVEL, angle, AXIS, 1)
+	else
+		Polyhedra.draw("d20", CENTER_X, y, POINT_FIRST_RADIUS, POINT_FIRST, angle, AXIS, 1)
+	end
 end
