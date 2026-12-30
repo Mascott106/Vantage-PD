@@ -92,7 +92,9 @@ This project was built using Cursor as a way to begin to familiarize myself with
 
 ## License
 
-[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Share it and remix it, just give credit, keep it non-commercial, and use the same license. Full details are in [LICENSE](LICENSE).
+The code is [MIT](LICENSE), so do what you like with it, just keep the copyright notice.
+
+The art is [CC BY-NC-SA 4.0](Art/LICENSE.md). Share it and remix it, just give credit, keep it non-commercial, and use the same license.
 
 ## Credits
 
