@@ -7,6 +7,9 @@ VantagePD.pdx/
 build/
 *.pdz
 
+# Playdate Simulator crash reporting
+.sentry-native/
+
 # OS generated files
 .DS_Store
 .DS_Store?
