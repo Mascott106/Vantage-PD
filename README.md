@@ -102,3 +102,4 @@ A few pieces came from other people, and they keep their own licenses:
 - Dice roll sound: [D20 Rolling](https://freesound.org/people/SeanMPorio/sounds/441841/) by SeanMPorio, [CC0](https://creativecommons.org/publicdomain/zero/1.0/)
 - d20 artwork: [Twenty sided dice](https://commons.wikimedia.org/wiki/File:Twenty_sided_dice.svg) by wirelizard, [CC0](https://creativecommons.org/publicdomain/zero/1.0/)
 - Font: Roobert, from the Playdate SDK, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- Logo lettering: [League Spartan](https://www.theleagueofmoveabletype.com/league-spartan) by The League of Moveable Type, [SIL Open Font License](https://openfontlicense.org/)

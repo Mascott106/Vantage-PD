@@ -36,7 +36,13 @@ local credits <const> = {
 	{"Dice sound", "D20 Rolling by SeanMPorio, CC0"},
 	{"d20 art", "Twenty sided dice by wirelizard, CC0"},
 	{"Font", "Roobert, Playdate SDK, CC BY 4.0"},
+	{"Logo font", "League Spartan, SIL OFL"},
+	{"", "by The League of Moveable Type"},
 }
+local CREDITS_Y <const> = 70
+local CREDITS_LINE_HEIGHT <const> = 25
+local CREDITS_VISIBLE <const> = 5 -- any more than this and it scrolls
+local MAX_CREDITS_SCROLL <const> = math.max(0, #credits - CREDITS_VISIBLE)
 
 local VOLUME_LEVELS <const> = {[0] = 0, [1] = 0.25, [2] = 0.5, [3] = 1}
 
@@ -45,6 +51,7 @@ local tutorialDone = false
 local selectedRow = 1
 local isOpen = false
 local showingCredits = false
+local creditsScroll = 0 -- how many lines are hidden above the top
 
 Settings = {
 	onChange = nil, -- called with the key of whatever just changed
@@ -144,6 +151,10 @@ function Settings.update()
 	if showingCredits then
 		if playdate.buttonJustPressed(playdate.kButtonB) then
 			showingCredits = false
+		elseif playdate.buttonJustPressed(playdate.kButtonUp) then
+			creditsScroll = math.max(creditsScroll - 1, 0)
+		elseif playdate.buttonJustPressed(playdate.kButtonDown) then
+			creditsScroll = math.min(creditsScroll + 1, MAX_CREDITS_SCROLL)
 		end
 		return
 	end
@@ -157,6 +168,7 @@ function Settings.update()
 		end
 	elseif playdate.buttonJustPressed(playdate.kButtonA) and rows[selectedRow].key == "credits" then
 		showingCredits = true
+		creditsScroll = 0
 	elseif playdate.buttonJustPressed(playdate.kButtonUp) then
 		selectedRow = (selectedRow - 2) % #rows + 1
 	elseif playdate.buttonJustPressed(playdate.kButtonDown) then
@@ -173,13 +185,26 @@ local function drawCredits()
 	gfx.drawTextAligned("by Scott Mendenko", SCREEN_WIDTH / 2, 31, kTextAlignment.center)
 
 	local smallFont = gfx.getSystemFont()
-	for i, credit in ipairs(credits) do
-		local y = 70 + (i - 1) * 25
+	for line = 1, math.min(CREDITS_VISIBLE, #credits) do
+		local credit = credits[line + creditsScroll]
+		local y = CREDITS_Y + (line - 1) * CREDITS_LINE_HEIGHT
 		smallFont:drawText(credit[1], MARGIN, y)
 		smallFont:drawTextAligned(credit[2], SCREEN_WIDTH - MARGIN, y, kTextAlignment.right)
 	end
 
-	gfx.drawTextAligned("B: Back", SCREEN_WIDTH / 2, HINT_Y, kTextAlignment.center)
+	-- Little arrows on the right when there's more to see
+	local arrowX = SCREEN_WIDTH - MARGIN / 2
+	if creditsScroll > 0 then
+		local y = CREDITS_Y + 4
+		gfx.fillTriangle(arrowX, y, arrowX - 5, y + 7, arrowX + 5, y + 7)
+	end
+	if creditsScroll < MAX_CREDITS_SCROLL then
+		local y = CREDITS_Y + (CREDITS_VISIBLE - 1) * CREDITS_LINE_HEIGHT + 12
+		gfx.fillTriangle(arrowX, y, arrowX - 5, y - 7, arrowX + 5, y - 7)
+	end
+
+	local hint = MAX_CREDITS_SCROLL > 0 and "Up/Down: Scroll    B: Back" or "B: Back"
+	gfx.drawTextAligned(hint, SCREEN_WIDTH / 2, HINT_Y, kTextAlignment.center)
 end
 
 function Settings.draw(font)
