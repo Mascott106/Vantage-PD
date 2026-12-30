@@ -354,12 +354,19 @@ local function selectDie(index)
 	end
 end
 
+local SAMPLE_HISTORY <const> = {"d20: 17", "d6: 4", "Heads"} -- for the tutorial
+
 local function drawHistory(rolling)
 	local font = gfx.getSystemFont()
+	local entries, count = rollHistory, Settings.get("rollHistory")
+	local demo = Tutorial.getDemo()
+	if demo then
+		entries, count = SAMPLE_HISTORY, demo == "history" and #SAMPLE_HISTORY or 0
+	end
 	-- Don't give away the result before the die lands
 	local skip = rolling and 1 or 0
-	for i = 1, math.min(Settings.get("rollHistory"), #rollHistory - skip) do
-		font:drawText(rollHistory[i + skip], 8, 8 + (i - 1) * 18)
+	for i = 1, math.min(count, #entries - skip) do
+		font:drawText(entries[i + skip], 8, 8 + (i - 1) * 18)
 	end
 end
 
@@ -372,7 +379,6 @@ local function saveSettings()
 end
 
 local function finishTutorial()
-	selectDie(dieBeforeTutorial)
 	Settings.finishTutorial()
 	saveSettings()
 end
@@ -475,6 +481,9 @@ local function updateGame()
 
 	-- Check if A button was just pressed
 	if justPressed(playdate.kButtonA) then
+		if Tutorial.isLastStep() then
+			Tutorial.finish()
+		end
 		local uptime = playdate.getCurrentTimeMilliseconds()
 		currentNumber = (math.random(1, currentDice.sides) + math.floor(uptime / 1000)) % currentDice.sides + 1
 		if advantageMode then
@@ -488,6 +497,10 @@ local function updateGame()
 		-- Play sound
 		playDiceSound()
 		startRoll(uptime)
+		if Welcome.isActive() then
+			-- The spinning d20 is the one rolling, so land when it stops
+			motions[1].time = Welcome.roll(uptime)
+		end
 	end
 
 	-- Handle D-pad navigation (left/right)
@@ -560,6 +573,11 @@ local function drawGame()
 	gfx.clear()
 	
 	if not fontUI then return end
+	if Welcome.isActive() then
+		Welcome.draw()
+		Tutorial.draw(fontUI)
+		return
+	end
 	gfx.setFont(fontUI)
 	
 	local diceText = currentDice.name
@@ -622,6 +640,7 @@ function playdate.update()
 		Settings.draw(fontUI)
 	else
 		updateGame()
+		Settings.previewDarkMode(Tutorial.getDemo() == "dark")
 		drawGame()
 		Intro.draw()
 	end

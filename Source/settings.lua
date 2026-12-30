@@ -49,6 +49,11 @@ local function applyDisplay()
 	playdate.display.setInverted(values.darkMode)
 end
 
+-- Shows the opposite of the dark mode setting without changing it
+function Settings.previewDarkMode(flipped)
+	playdate.display.setInverted(values.darkMode ~= flipped)
+end
+
 function Settings.get(key)
 	return values[key]
 end
@@ -102,6 +107,7 @@ end
 function Settings.open()
 	selectedRow = 1
 	isOpen = true
+	applyDisplay() -- the tutorial might be previewing dark mode
 end
 
 local function close()

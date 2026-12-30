@@ -6,7 +6,7 @@ A little dice roller for the [Playdate](https://play.date). It flips coins, roll
 
 ## Controls
 
-The first time you open it, a quick tutorial walks you through the basics. Press B to skip it.
+The first time you open it, a quick tutorial walks you through the basics.
 
 | Button | What it does |
 | --- | --- |
@@ -77,7 +77,7 @@ GitHub builds it and publishes the release from there.
 
 ## Tinkering
 
-The dice live in `Source/main.lua` the settings menu is in `Source/settings.lua`, and the tutorial steps are at the top of `Source/tutorial.lua`. The values near the top of `main.lua` cover dice size and spacing, sounds and how much their pitch varies, fonts, and the on-screen prompts.
+The dice live in `Source/main.lua`, the settings menu is in `Source/settings.lua`, and the tutorial steps are at the top of `Source/tutorial.lua`. The spinning d20 it opens with is in `Source/welcome.lua`. The values near the top of `main.lua` cover dice size and spacing, sounds and how much their pitch varies, fonts, and the on-screen prompts.
 
 The launch animation is drawn by `Art/launch_animation.py` using the card art. If you change the card, run `python Art/launch_animation.py` to redraw it. `Source/intro.lua` handles the last bit, where the app opens up from the die.
 
