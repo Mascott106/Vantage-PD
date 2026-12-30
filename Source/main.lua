@@ -4,6 +4,7 @@ import "CoreLibs/sprites"
 import "CoreLibs/timer"
 import "CoreLibs/ui"
 import "settings"
+import "intro"
 
 -- =============================
 -- Dice Visual & Game Config  --
@@ -239,6 +240,7 @@ end
 
 local function setupSettings()
 	Settings.load()
+	Intro.hold() -- again, in case dark mode just flipped the screen
 
 	-- Pick up where we left off
 	if Settings.get("rememberDie") then
@@ -493,5 +495,6 @@ function playdate.update()
 	else
 		updateGame()
 		drawGame()
+		Intro.draw()
 	end
 end

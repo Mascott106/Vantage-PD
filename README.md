@@ -77,6 +77,8 @@ GitHub builds it and publishes the release from there.
 
 The dice live in `Source/main.lua` and the settings menu is in `Source/settings.lua`. The values near the top of `main.lua` cover dice size and spacing, sounds and how much their pitch varies, fonts, and the on-screen prompts.
 
+The launch animation is drawn by `Art/launch_animation.py` using the card art. If you change the card, run `python Art/launch_animation.py` to redraw it. `Source/intro.lua` handles the last bit, where the app opens up from the die.
+
 ## Maybe someday
 
 - [ ] Custom dice combinations
