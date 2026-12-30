@@ -3,6 +3,7 @@ import "CoreLibs/graphics"
 import "CoreLibs/sprites"
 import "CoreLibs/timer"
 import "CoreLibs/ui"
+import "settings"
 
 -- =============================
 -- Dice Visual & Game Config  --
@@ -188,9 +189,55 @@ local shapeDrawFunctions = {
 	pentacontagon = drawPentacontagon
 }
 
+-- Plays the roll or flip sound using the player's settings, returns the playback rate
+local function playDiceSound()
+	local rate = 1
+	if Settings.get("varyPitch") then
+		rate = MIN_DEVIATION + (math.random() * (MAX_DEVIATION - MIN_DEVIATION))
+	end
+	local volume = Settings.getVolume()
+	local diceSound = currentDice.name == "Coin" and flipSound or rollSound
+	if diceSound and volume > 0 then
+		diceSound:setVolume(volume)
+		diceSound:setRate(rate)
+		diceSound:play()
+	end
+	return rate
+end
+
+local function saveSettings()
+	Settings.save(currentDice.name)
+end
+
+local function setupSettings()
+	Settings.load()
+
+	-- Pick up where we left off
+	if Settings.get("rememberDie") then
+		for i, dice in ipairs(diceTypes) do
+			if dice.name == Settings.getLastDie() then
+				currentDiceIndex = i
+				currentDice = dice
+			end
+		end
+	end
+
+	-- Play a sample so you can hear what you picked
+	Settings.onChange = function(key)
+		if key == "volume" or key == "varyPitch" then
+			playDiceSound()
+		end
+	end
+
+	playdate.getSystemMenu():addMenuItem("settings", Settings.open)
+	playdate.gameWillTerminate = saveSettings
+	playdate.deviceWillSleep = saveSettings
+end
+
 local function loadGame()
 	playdate.display.setRefreshRate(50) -- Sets framerate to 50 fps
 	math.randomseed(playdate.getSecondsSinceEpoch()) -- seed for math.random
+	setupSettings()
 
 	-- Load sounds
 	rollSound = playdate.sound.sampleplayer.new(ROLL_SOUND_PATH)
@@ -263,18 +310,7 @@ local function updateGame()
 				advantageNumber = 0
 			end
 			-- Play sound
-			local randomRate = MIN_DEVIATION + (math.random() * (MAX_DEVIATION - MIN_DEVIATION))
-			if currentDice.name == "Coin" then
-				if flipSound then
-					flipSound:setRate(randomRate)
-					flipSound:play()
-				end
-			else
-				if rollSound then
-					rollSound:setRate(randomRate)
-					rollSound:play()
-				end
-			end
+			local randomRate = playDiceSound()
 			local delayTime = currentDice.name == "Coin" and COIN_FLIP_DELAY or DICE_ROLL_DELAY
 			delayTime = delayTime * randomRate
 			playdate.timer.new(delayTime, function()
@@ -420,6 +456,11 @@ loadGame()
 
 -- Main update function
 function playdate.update()
-	updateGame()
-	drawGame()
+	if Settings.isOpen() then
+		Settings.update()
+		Settings.draw(fontUI)
+	else
+		updateGame()
+		drawGame()
+	end
 end

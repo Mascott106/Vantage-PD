@@ -15,6 +15,17 @@ A little dice roller for the [Playdate](https://play.date). It flips coins, roll
 
 With advantage or disadvantage on, you'll see a `!` in the top right corner. Your next roll throws two dice, and the one that counts is always on the left. Coins sit this one out, and switching dice turns it back off.
 
+## Settings
+
+Press the Playdate's Menu button and pick "settings". From there you can change:
+
+- Dark mode
+- Sound volume, or turn it off
+- Whether each roll's pitch varies a bit
+- Whether the app remembers your last die
+
+Up and Down move around, Left, Right or A change things, and B takes you back to your dice. Your choices are saved for next time.
+
 ## The dice
 
 Each die gets its own shape so you can tell them apart at a glance. They're picked to look distinct on a small screen, so don't expect perfect geometry.
@@ -50,14 +61,13 @@ The finished `.pdx` lands in `Builds`. To get it on a real Playdate, open it in 
 
 ## Tinkering
 
-All the code is in `Source/main.lua`. The settings near the top cover dice size and spacing, sounds and how much their pitch varies, fonts, and the on-screen prompts.
+The dice live in `Source/main.lua` and the settings menu is in `Source/settings.lua`. The values near the top of `main.lua` cover dice size and spacing, sounds and how much their pitch varies, fonts, and the on-screen prompts.
 
 ## Maybe someday
 
 - [ ] Custom dice combinations
 - [ ] Roll history
 - [ ] Saved favorites
-- [ ] Dark/light theme toggle
 - [ ] A tutorial for new users
 
 ## AI Disclosure
