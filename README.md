@@ -56,8 +56,6 @@ All the code is in `Source/main.lua`. The settings near the top cover dice size 
 
 - [ ] Custom dice combinations
 - [ ] Roll history
-- [ ] Haptic feedback
-- [ ] More sound effects
 - [ ] Saved favorites
 - [ ] Dark/light theme toggle
 - [ ] A tutorial for new users
