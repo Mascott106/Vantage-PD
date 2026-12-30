@@ -93,3 +93,12 @@ This project was built using Cursor as a way to begin to familiarize myself with
 ## License
 
 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Share it and remix it, just give credit, keep it non-commercial, and use the same license. Full details are in [LICENSE](LICENSE).
+
+## Credits
+
+A few pieces came from other people, and they keep their own licenses:
+
+- Coin flip sound: [Coin Flip](https://freesound.org/people/bone666138/sounds/198877/) by bone666138, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), edited for the app
+- Dice roll sound: [D20 Rolling](https://freesound.org/people/SeanMPorio/sounds/441841/) by SeanMPorio, [CC0](https://creativecommons.org/publicdomain/zero/1.0/)
+- d20 artwork: [Twenty sided dice](https://commons.wikimedia.org/wiki/File:Twenty_sided_dice.svg) by wirelizard, [CC0](https://creativecommons.org/publicdomain/zero/1.0/)
+- Font: Roobert, from the Playdate SDK, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
