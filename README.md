@@ -60,6 +60,19 @@ In VS Code or Cursor, run the default build task (Ctrl+Shift+B) to build the app
 
 The finished `.pdx` lands in `Builds`. To get it on a real Playdate, open it in the Simulator and upload it to your device from there, or [sideload it](https://play.date/account/sideload/) through your Playdate account.
 
+## Releases
+
+Ready-made builds live on the [Releases page](https://github.com/Mascott106/Vantage-PD/releases). Grab the zip and sideload it, no SDK needed.
+
+To put out a new one, bump `version` and `buildNumber` in `Source/pdxinfo`, commit and push, then push a matching tag:
+
+```bash
+git tag v1.0
+git push origin v1.0
+```
+
+GitHub builds it and publishes the release from there.
+
 ## Tinkering
 
 The dice live in `Source/main.lua` and the settings menu is in `Source/settings.lua`. The values near the top of `main.lua` cover dice size and spacing, sounds and how much their pitch varies, fonts, and the on-screen prompts.

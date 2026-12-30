@@ -1,0 +1,42 @@
+# Push a tag like v1.0 and this builds the app and puts it on the Releases page
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      SDK_VERSION: 3.1.2
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the tag matches pdxinfo
+        run: |
+          version=$(sed -n 's/^version=//p' Source/pdxinfo | tr -d '[:space:]')
+          if [[ "v$version" != "$GITHUB_REF_NAME" ]]; then
+            echo "::error::Tag is $GITHUB_REF_NAME but Source/pdxinfo says $version. Make them match and tag again."
+            exit 1
+          fi
+
+      - name: Get the Playdate SDK
+        run: |
+          mkdir -p "$RUNNER_TEMP/sdk"
+          curl -fsSL --retry 3 "https://download.panic.com/playdate_sdk/Linux/PlaydateSDK-$SDK_VERSION.tar.gz" | tar -xz --strip-components=1 -C "$RUNNER_TEMP/sdk"
+
+      - name: Build
+        run: |
+          mkdir -p Builds
+          "$RUNNER_TEMP/sdk/bin/pdc" -sdkpath "$RUNNER_TEMP/sdk" Source Builds/Vantage-PD.pdx
+          cd Builds
+          zip -qr "Vantage-PD-$GITHUB_REF_NAME.zip" Vantage-PD.pdx
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "Builds/Vantage-PD-$GITHUB_REF_NAME.zip" --title "Vantage PD $GITHUB_REF_NAME" --generate-notes --verify-tag
