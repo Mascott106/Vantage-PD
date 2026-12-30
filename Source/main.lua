@@ -1,8 +1,4 @@
-import "CoreLibs/object"
 import "CoreLibs/graphics"
-import "CoreLibs/sprites"
-import "CoreLibs/timer"
-import "CoreLibs/ui"
 import "settings"
 import "intro"
 import "tutorial"
@@ -23,13 +19,12 @@ local diceVisuals = {
 }
 
 local gfx <const> = playdate.graphics
-local ui <const> = playdate.ui
 local SCREEN_WIDTH <const> = 400
 local SCREEN_HEIGHT <const> = 240
 
 -- Define our dice types
 local diceTypes = {
-	{name = "Coin", sides = 2, shape = "circle"},
+	{name = "Coin", sides = 2},
 	{name = "d4", sides = 4, shape = "triangle"},
 	{name = "d6", sides = 6, shape = "square"},
 	{name = "d8", sides = 8, shape = "octagon"},
@@ -44,8 +39,6 @@ local currentNumber = 0
 local DEFAULT_DICE_INDEX <const> = 7 -- d20, for the first launch and the tutorial
 local currentDiceIndex = DEFAULT_DICE_INDEX
 local currentDice = diceTypes[currentDiceIndex]
-local rollPrompt = nil
-local changePrompt = nil
 
 -- Sound effect deviation values
 local MIN_DEVIATION = 0.7 -- Minimum playback rate (increased variation)
@@ -104,9 +97,6 @@ local rollHistory = {}
 local rollStart = nil
 local motions = {} -- how each die is moving, left one first
 
--- Timer for random number generation
-local randomNumberTimer = nil
-
 -- Shape drawing functions
 local solidShape = false -- fill in the die so it covers whatever's behind it
 
@@ -118,10 +108,6 @@ local function drawShapePolygon(polygon)
 		gfx.setColor(gfx.kColorBlack)
 	end
 	gfx.drawPolygon(polygon)
-end
-
-local function drawCircle(x, y, radius)
-	gfx.drawCircleInRect(x - radius, y - radius, radius * 2, radius * 2)
 end
 
 local function drawSquare(x, y, size)
@@ -226,9 +212,8 @@ local function drawPentacontagon(x, y, size)
 	drawShapePolygon(polygon)
 end
 
--- Map shape names to draw functions
+-- Map shape names to draw functions. The coin isn't here since drawDie handles it
 local shapeDrawFunctions = {
-	circle = drawCircle,
 	square = drawSquare,
 	triangle = drawTriangle,
 	pentagon = drawPentagon,
@@ -374,10 +359,6 @@ local function selectDie(index, direction)
 	advantageNumber = 0
 	advantageMode = nil
 	slideFrom, slideTo, leavingNumber = 0, 0, 0
-	if randomNumberTimer then
-		randomNumberTimer:remove()
-		randomNumberTimer = nil
-	end
 end
 
 local SAMPLE_HISTORY <const> = {"d20: 17", "d6: 4", "Heads"} -- for the tutorial
@@ -467,24 +448,6 @@ local function loadGame()
 	if not fontUI or not fontResult then
 		print("Error: Failed to load font files.")
 	end
-
-	-- Set up initial game state
-	currentShape = "Coin"
-	shapeCount = 1
-	results = {}
-	lastRollTime = 0
-	lastChangeTime = 0
-	changeCooldown = 200 -- ms between changes
-	rollCooldown = 500 -- ms between rolls
-
-	-- Initialize currentNumber to 0
-	currentNumber = 0
-
-	-- Start the timer for random number generation
-	randomNumberTimer = playdate.timer.new(100, function()
-		currentNumber = math.random(1, currentDice.sides)
-	end)
-	randomNumberTimer.repeats = true
 end
 
 -- Like buttonJustPressed, but the tutorial can hold some buttons back
@@ -624,7 +587,6 @@ local function drawGame()
 	
 	local diceText = currentDice.name
 	local diceTextWidth = fontUI:getTextWidth(diceText)
-	local diceTextHeight = fontUI:getHeight()
 	local diceX = (SCREEN_WIDTH - diceTextWidth) / 2
 	local diceY = 24
 	gfx.drawText(diceText, diceX, diceY)
@@ -645,7 +607,6 @@ local function drawGame()
 	local left, right = getPairNumbers()
 	drawDice(currentDice, SCREEN_WIDTH / 2 + shift, getSlide(), left, right)
 
-	if not fontUI then return end
 	if Tutorial.isActive() then
 		Tutorial.draw(fontUI)
 		return
