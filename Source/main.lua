@@ -40,7 +40,7 @@ local diceTypes = {
 
 -- Variables to store our current state
 local currentNumber = 0
-local currentDiceIndex = 2  -- Start with d6
+local currentDiceIndex = 7  -- Start with d20
 local currentDice = diceTypes[currentDiceIndex]
 local rollPrompt = nil
 local changePrompt = nil
@@ -409,16 +409,14 @@ local function loadGame()
 
 	-- Start the timer for random number generation
 	randomNumberTimer = playdate.timer.new(100, function()
-		if currentDice and currentDice.sides then
-			currentNumber = math.random(1, currentDice.sides)
-		end
+		currentNumber = math.random(1, currentDice.sides)
 	end)
 	randomNumberTimer.repeats = true
 end
 
 local function updateGame()
 	-- Toggle advantage/disadvantage
-	if currentDice and currentDice.name ~= "Coin" then
+	if currentDice.name ~= "Coin" then
 		if playdate.buttonJustPressed(playdate.kButtonUp) then
 			setAdvantageMode(advantageMode ~= "advantage" and "advantage" or nil)
 		elseif playdate.buttonJustPressed(playdate.kButtonDown) then
@@ -431,19 +429,17 @@ local function updateGame()
 
 	-- Check if A button was just pressed
 	if playdate.buttonJustPressed(playdate.kButtonA) then
-		if currentDice and currentDice.sides then
-			local uptime = playdate.getCurrentTimeMilliseconds()
-			currentNumber = (math.random(1, currentDice.sides) + math.floor(uptime / 1000)) % currentDice.sides + 1
-			if advantageMode then
-				advantageNumber = (math.random(1, currentDice.sides) + math.floor(uptime / 500)) % currentDice.sides + 1
-			else
-				advantageNumber = 0
-			end
-			recordRoll()
-			-- Play sound
-			playDiceSound()
-			startRoll(uptime)
+		local uptime = playdate.getCurrentTimeMilliseconds()
+		currentNumber = (math.random(1, currentDice.sides) + math.floor(uptime / 1000)) % currentDice.sides + 1
+		if advantageMode then
+			advantageNumber = (math.random(1, currentDice.sides) + math.floor(uptime / 500)) % currentDice.sides + 1
+		else
+			advantageNumber = 0
 		end
+		recordRoll()
+		-- Play sound
+		playDiceSound()
+		startRoll(uptime)
 	end
 
 	-- Handle D-pad navigation (left/right)
@@ -543,7 +539,7 @@ local function drawGame()
 	if not fontUI then return end
 	gfx.setFont(fontUI)
 	
-	local diceText = currentDice and currentDice.name or "Unknown"
+	local diceText = currentDice.name
 	local diceTextWidth = fontUI:getTextWidth(diceText)
 	local diceTextHeight = fontUI:getHeight()
 	local diceX = (SCREEN_WIDTH - diceTextWidth) / 2
