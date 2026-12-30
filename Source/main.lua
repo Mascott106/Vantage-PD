@@ -53,9 +53,15 @@ local MAX_DEVIATION = 1.3 -- Maximum playback rate (increased variation)
 local ROLL_SOUND_PATH = "sound/roll_adpcm.wav"
 local FLIP_SOUND_PATH = "sound/flip_adpcm.wav"
 
--- Roll/flip animation durations (ms)
-local COIN_FLIP_DELAY = 750
-local DICE_ROLL_DELAY = 750
+-- Roll animation: a quick hop and rattle, then a bold outline when it lands.
+-- Every die picks its own values from these ranges on every roll
+local ROLL_TIME_MIN, ROLL_TIME_MAX = 220, 300 -- ms
+local PAIR_GAP_MIN, PAIR_GAP_MAX = 50, 90 -- ms between two dice landing
+local HOP_MIN, HOP_MAX = 4, 8 -- any higher and it bumps into the die name
+local SHAKE_MIN, SHAKE_MAX = 2, 4
+local THUD_TIME = 50 -- ms with a 3px outline after landing, 2 or 3 frames
+local SETTLE_TIME = 40 -- ms at 2px after that, 2 frames
+local FLICKER_TIME = 40 -- ms between numbers while rolling
 
 -- Font file paths
 local FONT_UI_PATH = "fonts/Roobert-20-Medium"
@@ -76,6 +82,10 @@ local advantageNumber = 0
 -- Recent rolls, newest first. Settings decides how many to show
 local MAX_HISTORY = 9
 local rollHistory = {}
+
+-- When the current roll started, nil if nothing has been rolled
+local rollStart = nil
+local motions = {} -- how each die is moving, left one first
 
 -- Timer for random number generation
 local randomNumberTimer = nil
@@ -194,7 +204,7 @@ local shapeDrawFunctions = {
 	pentacontagon = drawPentacontagon
 }
 
--- Plays the roll or flip sound using the player's settings, returns the playback rate
+-- Plays the roll or flip sound using the player's settings
 local function playDiceSound()
 	local rate = 1
 	if Settings.get("varyPitch") then
@@ -207,7 +217,6 @@ local function playDiceSound()
 		diceSound:setRate(rate)
 		diceSound:play()
 	end
-	return rate
 end
 
 -- Adds the latest roll to the history, using whichever die counts
@@ -224,13 +233,53 @@ local function recordRoll()
 		entry = result == 1 and "Heads" or "Tails"
 	end
 	table.insert(rollHistory, 1, entry)
-	rollHistory[MAX_HISTORY + 1] = nil
+	rollHistory[MAX_HISTORY + 2] = nil -- one spare to show while the newest is still rolling
 end
 
-local function drawHistory()
+local function randomBetween(low, high)
+	return low + math.random() * (high - low)
+end
+
+local function newMotion()
+	return {
+		time = randomBetween(ROLL_TIME_MIN, ROLL_TIME_MAX),
+		hop = randomBetween(HOP_MIN, HOP_MAX),
+		bounces = math.random(1, 2),
+		shake = randomBetween(SHAKE_MIN, SHAKE_MAX) * (math.random(1, 2) == 1 and 1 or -1),
+		wiggles = randomBetween(2.5, 4.5),
+		flips = math.random(2, 4), -- only coins use this
+		number = math.random(1, currentDice.sides),
+		step = 0,
+	}
+end
+
+local function startRoll(now)
+	rollStart = now
+	motions = {newMotion()}
+	if advantageMode then
+		motions[2] = newMotion()
+		-- Hold one back so they never land together
+		local late = motions[math.random(1, 2)]
+		local early = late == motions[1] and motions[2] or motions[1]
+		late.time = early.time + randomBetween(PAIR_GAP_MIN, PAIR_GAP_MAX)
+	end
+end
+
+local function isRolling()
+	if not rollStart then return false end
+	local elapsed = playdate.getCurrentTimeMilliseconds() - rollStart
+	for _, motion in ipairs(motions) do
+		if elapsed < motion.time then return true end
+	end
+	return false
+end
+
+local function drawHistory(rolling)
 	local font = gfx.getSystemFont()
-	for i = 1, math.min(Settings.get("rollHistory"), #rollHistory) do
-		font:drawText(rollHistory[i], 8, 8 + (i - 1) * 18)
+	-- Don't give away the result before the die lands
+	local skip = rolling and 1 or 0
+	for i = 1, math.min(Settings.get("rollHistory"), #rollHistory - skip) do
+		font:drawText(rollHistory[i + skip], 8, 8 + (i - 1) * 18)
 	end
 end
 
@@ -341,12 +390,8 @@ local function updateGame()
 			end
 			recordRoll()
 			-- Play sound
-			local randomRate = playDiceSound()
-			local delayTime = currentDice.name == "Coin" and COIN_FLIP_DELAY or DICE_ROLL_DELAY
-			delayTime = delayTime * randomRate
-			playdate.timer.new(delayTime, function()
-				currentNumber = currentNumber
-			end)
+			playDiceSound()
+			startRoll(uptime)
 		end
 	end
 
@@ -357,6 +402,7 @@ local function updateGame()
 			currentDiceIndex = 1
 		end
 		currentDice = diceTypes[currentDiceIndex]
+		rollStart = nil
 		currentNumber = 0
 		advantageNumber = 0
 		advantageMode = nil
@@ -372,6 +418,7 @@ local function updateGame()
 			currentDiceIndex = #diceTypes
 		end
 		currentDice = diceTypes[currentDiceIndex]
+		rollStart = nil
 		currentNumber = 0
 		advantageNumber = 0
 		advantageMode = nil
@@ -380,6 +427,59 @@ local function updateGame()
 			randomNumberTimer = nil
 		end
 	end
+end
+
+-- Draws one die and its number. Index picks which motion it follows
+local function drawDie(index, x, y, size, number)
+	local isCoin = currentDice.name == "Coin"
+	local text = ""
+	if number > 0 then
+		text = isCoin and (number == 1 and "HEADS" or "TAILS") or tostring(number)
+	end
+
+	local motion = rollStart and motions[index]
+	local elapsed = motion and playdate.getCurrentTimeMilliseconds() - rollStart
+	local rolling = motion and elapsed < motion.time
+	local coinWidth = size
+
+	if rolling then
+		local progress = elapsed / motion.time
+		local settle = 1 - progress
+		local bounce = math.abs(math.sin(math.pi * motion.bounces * progress))
+		if progress * motion.bounces > 1 then bounce = bounce * 0.5 end -- second bounce is smaller
+		y = math.floor(y - motion.hop * bounce + 0.5)
+		x = math.floor(x + motion.shake * math.sin(2 * math.pi * motion.wiggles * progress) * settle + 0.5)
+
+		-- Never the same number twice in a row, or small dice look stuck
+		local step = math.floor(elapsed / FLICKER_TIME)
+		if step ~= motion.step then
+			motion.step = step
+			motion.number = (motion.number - 1 + math.random(1, currentDice.sides - 1)) % currentDice.sides + 1
+		end
+		text = isCoin and "" or tostring(motion.number)
+		coinWidth = math.max(4, size * math.abs(math.cos(math.pi * motion.flips * progress)))
+	elseif motion then
+		-- Thick outline on landing, then ease back to normal
+		local landed = elapsed - motion.time
+		if landed < THUD_TIME then
+			gfx.setLineWidth(3)
+		elseif landed < THUD_TIME + SETTLE_TIME then
+			gfx.setLineWidth(2)
+		end
+	end
+
+	if isCoin then
+		-- Squashing it side to side makes it look like it's flipping
+		gfx.drawEllipseInRect(x - coinWidth/2, y - size/2, coinWidth, size)
+	else
+		shapeDrawFunctions[currentDice.shape](x, y, size/2)
+	end
+	gfx.setLineWidth(1)
+
+	local font = isCoin and fontUI or fontResult
+	if not font then return end
+	if currentDice.shape == "triangle" then y = y + size * 0.15 end
+	font:drawText(text, x - font:getTextWidth(text)/2, y - font:getHeight()/2)
 end
 
 local function drawGame()
@@ -400,80 +500,27 @@ local function drawGame()
 		gfx.drawText("!", SCREEN_WIDTH - fontUI:getTextWidth("!") - 8, 8)
 	end
 
-	drawHistory()
+	drawHistory(isRolling())
 
-	-- Result text
-	local resultText, advText = "", ""
 	local shapeCenterY = SCREEN_HEIGHT / 2 - 10
 	local shapeCenterX = SCREEN_WIDTH / 2
 
 	-- Get per-dice visuals
-	local visuals = diceVisuals[currentDice and currentDice.name or "d6"] or {size = SHAPE_SIZE, spacing = 1.0}
+	local visuals = diceVisuals[currentDice.name] or {size = SHAPE_SIZE, spacing = 1.0}
 	local shapeSize = visuals.size
 	local spacing = shapeSize * visuals.spacing
 
-	if currentDice and currentDice.name == "Coin" then
-		-- Handle coin display
-		if currentNumber == 0 then
-			resultText = ""
-		elseif currentNumber == 1 then
-			resultText = "HEADS"
-		else
-			resultText = "TAILS"
+	if advantageMode and advantageNumber > 0 then
+		-- Two dice side by side, the one that counts goes on the left
+		local left = math.max(currentNumber, advantageNumber)
+		local right = math.min(currentNumber, advantageNumber)
+		if advantageMode == "disadvantage" then
+			left, right = right, left
 		end
-		-- Use fontUI for coin result
-		gfx.setFont(fontUI)
-		local resultTextWidth = fontUI:getTextWidth(resultText)
-		local resultTextHeight = fontUI:getHeight()
-		if currentDice and currentDice.shape then
-			local drawShape = shapeDrawFunctions[currentDice.shape]
-			if drawShape then
-				drawShape(shapeCenterX, shapeCenterY, shapeSize/2)
-			end
-		end
-		gfx.drawText(resultText, shapeCenterX - resultTextWidth/2, shapeCenterY - resultTextHeight/2)
+		drawDie(1, shapeCenterX - spacing/2, shapeCenterY, shapeSize, left)
+		drawDie(2, shapeCenterX + spacing/2, shapeCenterY, shapeSize, right)
 	else
-		resultText = currentNumber > 0 and tostring(currentNumber) or ""
-		advText = advantageNumber > 0 and tostring(advantageNumber) or ""
-		
-		if not fontResult then return end
-		gfx.setFont(fontResult)
-		
-		local resultTextWidth = fontResult:getTextWidth(resultText)
-		local resultTextHeight = fontResult:getHeight()
-		
-		if advantageMode and advText ~= "" then
-			-- Draw two dice side by side
-			local leftX = shapeCenterX - spacing/2
-			local rightX = shapeCenterX + spacing/2
-			if currentDice and currentDice.shape then
-				local drawShape = shapeDrawFunctions[currentDice.shape]
-				if drawShape then
-					drawShape(leftX, shapeCenterY, shapeSize/2)
-					drawShape(rightX, shapeCenterY, shapeSize/2)
-				end
-			end
-			local leftText, rightText = resultText, advText
-			if advantageMode == "advantage" and tonumber(advText) > tonumber(resultText) then
-				leftText, rightText = advText, resultText
-			elseif advantageMode == "disadvantage" and tonumber(advText) < tonumber(resultText) then
-				leftText, rightText = advText, resultText
-			end
-			local yOffset = 0
-			if currentDice and currentDice.shape == "triangle" then yOffset = shapeSize * 0.15 end
-			gfx.drawText(leftText, leftX - fontResult:getTextWidth(leftText)/2, shapeCenterY - resultTextHeight/2 + yOffset)
-			gfx.drawText(rightText, rightX - fontResult:getTextWidth(rightText)/2, shapeCenterY - resultTextHeight/2 + yOffset)
-		else
-			if currentDice and currentDice.shape then
-				local drawShape = shapeDrawFunctions[currentDice.shape]
-				if drawShape then
-					drawShape(shapeCenterX, shapeCenterY, shapeSize/2)
-				end
-			end
-			local yOffset = 0
-			if currentDice and currentDice.shape == "triangle" then yOffset = shapeSize * 0.15 end
-			gfx.drawText(resultText, shapeCenterX - resultTextWidth/2, shapeCenterY - resultTextHeight/2 + yOffset)
-		end
+		drawDie(1, shapeCenterX, shapeCenterY, shapeSize, currentNumber)
 	end
 
 	if not fontUI then return end
