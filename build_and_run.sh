@@ -13,12 +13,19 @@ function display_help() {
     printf "%-16s\n" "build: Builds the project and runs the Simulator"
     printf "\n"
     printf "%s\n\n" "Set NOCOLOR=1 to disable terminal coloring"
-    exit 0
 }
 
-if [[ $1 != "build" ]]; then
-    display_help
-fi
+case $1 in
+    "build") ;;
+    "-h"|"--help")
+        display_help
+        exit 0
+        ;;
+    *)
+        display_help
+        exit 1
+        ;;
+esac
 
 # Set some paths
 BUILD_DIR="./Builds"
