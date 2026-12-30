@@ -6,6 +6,8 @@ A little dice roller for the [Playdate](https://play.date). It flips coins, roll
 
 ## Controls
 
+The first time you open it, a quick tutorial walks you through the basics. Press B to skip it.
+
 | Button | What it does |
 | --- | --- |
 | A | Roll the die or flip the coin |
@@ -25,7 +27,7 @@ Press the Playdate's Menu button and pick "settings". From there you can change:
 - Whether the app remembers your last die
 - How many recent rolls show in the top left corner, from 0 to 9
 
-Up and Down move around, Left, Right or A change things, and B takes you back to your dice. Your choices are saved for next time.
+Up and Down move around, Left, Right or A change things, and B takes you back to your dice. Your choices are saved for next time. If you want another look at the tutorial, pick "Replay tutorial" at the bottom and press A.
 
 ## The dice
 
@@ -75,7 +77,7 @@ GitHub builds it and publishes the release from there.
 
 ## Tinkering
 
-The dice live in `Source/main.lua` and the settings menu is in `Source/settings.lua`. The values near the top of `main.lua` cover dice size and spacing, sounds and how much their pitch varies, fonts, and the on-screen prompts.
+The dice live in `Source/main.lua` the settings menu is in `Source/settings.lua`, and the tutorial steps are at the top of `Source/tutorial.lua`. The values near the top of `main.lua` cover dice size and spacing, sounds and how much their pitch varies, fonts, and the on-screen prompts.
 
 The launch animation is drawn by `Art/launch_animation.py` using the card art. If you change the card, run `python Art/launch_animation.py` to redraw it. `Source/intro.lua` handles the last bit, where the app opens up from the die.
 
@@ -83,7 +85,6 @@ The launch animation is drawn by `Art/launch_animation.py` using the card art. I
 
 - [ ] Custom dice combinations
 - [ ] Saved favorites
-- [ ] A tutorial for new users
 
 ## AI Disclosure
 

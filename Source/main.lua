@@ -5,6 +5,7 @@ import "CoreLibs/timer"
 import "CoreLibs/ui"
 import "settings"
 import "intro"
+import "tutorial"
 
 -- =============================
 -- Dice Visual & Game Config  --
@@ -40,7 +41,8 @@ local diceTypes = {
 
 -- Variables to store our current state
 local currentNumber = 0
-local currentDiceIndex = 7  -- Start with d20
+local DEFAULT_DICE_INDEX <const> = 7 -- d20, for the first launch and the tutorial
+local currentDiceIndex = DEFAULT_DICE_INDEX
 local currentDice = diceTypes[currentDiceIndex]
 local rollPrompt = nil
 local changePrompt = nil
@@ -337,6 +339,21 @@ local function setAdvantageMode(mode)
 	end
 end
 
+-- Switches to another die with a clean slate, wrapping around at either end
+local function selectDie(index)
+	currentDiceIndex = (index - 1) % #diceTypes + 1
+	currentDice = diceTypes[currentDiceIndex]
+	rollStart = nil
+	currentNumber = 0
+	advantageNumber = 0
+	advantageMode = nil
+	slideFrom, slideTo, leavingNumber = 0, 0, 0
+	if randomNumberTimer then
+		randomNumberTimer:remove()
+		randomNumberTimer = nil
+	end
+end
+
 local function drawHistory(rolling)
 	local font = gfx.getSystemFont()
 	-- Don't give away the result before the die lands
@@ -346,8 +363,27 @@ local function drawHistory(rolling)
 	end
 end
 
+local dieBeforeTutorial = nil
+
 local function saveSettings()
-	Settings.save(currentDice.name)
+	-- The tutorial borrows the d20, so save the die you actually had
+	local index = Tutorial.isActive() and dieBeforeTutorial or currentDiceIndex
+	Settings.save(diceTypes[index].name)
+end
+
+local function finishTutorial()
+	selectDie(dieBeforeTutorial)
+	Settings.finishTutorial()
+	saveSettings()
+end
+
+local function startTutorial()
+	-- Replaying it partway through shouldn't forget your die
+	if not Tutorial.isActive() then
+		dieBeforeTutorial = currentDiceIndex
+	end
+	selectDie(DEFAULT_DICE_INDEX)
+	Tutorial.start(finishTutorial)
 end
 
 local function setupSettings()
@@ -369,6 +405,11 @@ local function setupSettings()
 		if key == "volume" or key == "varyPitch" then
 			playDiceSound()
 		end
+	end
+
+	Settings.onReplayTutorial = startTutorial
+	if Settings.needsTutorial() then
+		startTutorial()
 	end
 
 	playdate.getSystemMenu():addMenuItem("settings", Settings.open)
@@ -414,12 +455,17 @@ local function loadGame()
 	randomNumberTimer.repeats = true
 end
 
+-- Like buttonJustPressed, but the tutorial can hold some buttons back
+local function justPressed(button)
+	return Tutorial.allows(button) and playdate.buttonJustPressed(button)
+end
+
 local function updateGame()
 	-- Toggle advantage/disadvantage
 	if currentDice.name ~= "Coin" then
-		if playdate.buttonJustPressed(playdate.kButtonUp) then
+		if justPressed(playdate.kButtonUp) then
 			setAdvantageMode(advantageMode ~= "advantage" and "advantage" or nil)
-		elseif playdate.buttonJustPressed(playdate.kButtonDown) then
+		elseif justPressed(playdate.kButtonDown) then
 			setAdvantageMode(advantageMode ~= "disadvantage" and "disadvantage" or nil)
 		end
 	else
@@ -428,7 +474,7 @@ local function updateGame()
 	end
 
 	-- Check if A button was just pressed
-	if playdate.buttonJustPressed(playdate.kButtonA) then
+	if justPressed(playdate.kButtonA) then
 		local uptime = playdate.getCurrentTimeMilliseconds()
 		currentNumber = (math.random(1, currentDice.sides) + math.floor(uptime / 1000)) % currentDice.sides + 1
 		if advantageMode then
@@ -436,46 +482,23 @@ local function updateGame()
 		else
 			advantageNumber = 0
 		end
-		recordRoll()
+		if not Tutorial.isActive() then -- practice rolls don't count
+			recordRoll()
+		end
 		-- Play sound
 		playDiceSound()
 		startRoll(uptime)
 	end
 
 	-- Handle D-pad navigation (left/right)
-	if playdate.buttonJustPressed(playdate.kButtonRight) then
-		currentDiceIndex = currentDiceIndex + 1
-		if currentDiceIndex > #diceTypes then
-			currentDiceIndex = 1
-		end
-		currentDice = diceTypes[currentDiceIndex]
-		rollStart = nil
-		currentNumber = 0
-		advantageNumber = 0
-		advantageMode = nil
-		slideFrom, slideTo, leavingNumber = 0, 0, 0
-		if randomNumberTimer then
-			randomNumberTimer:remove()
-			randomNumberTimer = nil
-		end
+	if justPressed(playdate.kButtonRight) then
+		selectDie(currentDiceIndex + 1)
+	end
+	if justPressed(playdate.kButtonLeft) then
+		selectDie(currentDiceIndex - 1)
 	end
 
-	if playdate.buttonJustPressed(playdate.kButtonLeft) then
-		currentDiceIndex = currentDiceIndex - 1
-		if currentDiceIndex < 1 then
-			currentDiceIndex = #diceTypes
-		end
-		currentDice = diceTypes[currentDiceIndex]
-		rollStart = nil
-		currentNumber = 0
-		advantageNumber = 0
-		advantageMode = nil
-		slideFrom, slideTo, leavingNumber = 0, 0, 0
-		if randomNumberTimer then
-			randomNumberTimer:remove()
-			randomNumberTimer = nil
-		end
-	end
+	Tutorial.update(isRolling() or getSlide() ~= slideTo)
 end
 
 -- Draws one die and its number. Index picks which motion it follows
@@ -551,7 +574,8 @@ local function drawGame()
 		gfx.drawText("!", SCREEN_WIDTH - fontUI:getTextWidth("!") - 8, 8)
 	end
 
-	drawHistory(isRolling())
+	-- Practice rolls aren't in the history, so there's nothing to hide
+	drawHistory(isRolling() and not Tutorial.isActive())
 
 	local shapeCenterY = SCREEN_HEIGHT / 2 - 10
 	local shapeCenterX = SCREEN_WIDTH / 2
@@ -577,6 +601,10 @@ local function drawGame()
 	end
 
 	if not fontUI then return end
+	if Tutorial.isActive() then
+		Tutorial.draw(fontUI)
+		return
+	end
 	gfx.setFont(fontUI)
 	local rollTextWidth = fontUI:getTextWidth(ROLL_PROMPT)
 	local changeTextWidth = fontUI:getTextWidth(CHANGE_PROMPT)
