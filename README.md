@@ -1,104 +1,71 @@
 # Vantage PD
 
-A fun and functional dice roller app for the Playdate console that supports various dice types and features.
+![Vantage PD card art](Source/card.png)
 
-## About
+A little dice roller for the [Playdate](https://play.date). It flips coins, rolls everything from a d4 to a d100, and handles advantage and disadvantage for you. Handy for D&D night, or for settling who has to get up and grab the snacks.
 
-A modern dice rolling app for the Playdate console featuring:
+## Controls
 
-- Beautiful geometric dice representations
-- Advantage/Disadvantage mechanics
-- Customizable visuals and sounds
-- Built with the Playdate SDK in Lua
+| Button | What it does |
+| --- | --- |
+| A | Roll the die or flip the coin |
+| Left / Right | Switch dice |
+| Up | Turn advantage on or off |
+| Down | Turn disadvantage on or off |
 
-Perfect for tabletop gaming, D&D sessions, or just having fun with friends!
+With advantage or disadvantage on, you'll see a `!` in the top right corner. Your next roll throws two dice, and the one that counts is always on the left. Coins sit this one out, and switching dice turns it back off.
 
-## Features
+## The dice
 
-**Core features**
+Each die gets its own shape so you can tell them apart at a glance. They're picked to look distinct on a small screen, so don't expect perfect geometry.
 
-- Visual representation of dice using geometric shapes
-- Random number generation using uptime and accelerometer data
-- Sound effects for rolling and flipping with random playback rate variation
-- Advantage/Disadvantage mode for all dice except coin
-- Clean, modern UI with Roobert fonts
-- Configurable per-dice size and spacing
-- Robust error handling and nil checks
+| Die | Shape |
+| --- | --- |
+| Coin | Circle |
+| d4 | Triangle |
+| d6 | Square |
+| d8 | Octagon |
+| d10 | Pentagon |
+| d12 | Hexagon |
+| d20 | Decagon |
+| d100 | 50-sided polygon, so basically a circle |
 
-**Controls**
+## Building it
 
-- A: Roll/Flip
-- Left/Right: Change dice type
-- Up: Toggle advantage mode
-- Down: Toggle disadvantage mode
+You'll need the [Playdate SDK](https://play.date/dev/), with `PLAYDATE_SDK_PATH` pointing to it and its `bin` folder on your PATH. On Windows, `ADD_ENV_VARIABLE.cmd` can set that up for you. Just change the SDK path at the top of the file to yours first.
 
-**UI elements**
+In VS Code or Cursor, run the default build task (Ctrl+Shift+B) to build the app and open it in the Simulator. From a terminal, use one of these in the project folder:
 
-- Dice type indicator at top
-- Result display in center
-- Button prompts at bottom
-- Exclamation mark indicator for advantage/disadvantage mode
-- Dual result display when advantage/disadvantage is active
+```powershell
+# Windows
+& ".\Build and Run (Simulator).ps1"
+```
 
-## Supported dice
+```bash
+# Linux
+./build_and_run.sh build
+```
 
-The app supports the following dice types:
+The finished `.pdx` lands in `Builds`. To get it on a real Playdate, open it in the Simulator and upload it to your device from there, or [sideload it](https://play.date/account/sideload/) through your Playdate account.
 
-- Coin (Heads/Tails)
-- d4 (Triangle)
-- d6 (Square)
-- d8 (Octagon)
-- d10 (Pentagon)
-- d12 (Hexagon)
-- d20 (Decagon)
-- d100 (50-sided polygon)
+## Tinkering
 
-## Recent updates
+All the code is in `Source/main.lua`. The settings near the top cover dice size and spacing, sounds and how much their pitch varies, fonts, and the on-screen prompts.
 
-- Added comprehensive nil checks and error handling
-- Improved variable initialization and scope management
-- Centralized configuration for easy customization
-- Added per-dice size and spacing configuration
-- Enhanced shape drawing with proper error handling
-- Improved font loading and error recovery
-- Optimized sound effect loading and playback
-- Added early returns for missing resources
+## Maybe someday
 
-## To do
+- [ ] Custom dice combinations
+- [ ] Roll history
+- [ ] Haptic feedback
+- [ ] More sound effects
+- [ ] Saved favorites
+- [ ] Dark/light theme toggle
+- [ ] A tutorial for new users
 
-- [ ] Add support for custom dice combinations
-- [ ] Implement dice roll history
-- [ ] Add haptic feedback for rolls
-- [ ] Create additional sound effect variations
-- [ ] Add support for saving favorite dice configurations
-- [ ] Implement a dark/light theme toggle
-- [ ] Create a tutorial mode for new users
-
-## Development
-
-This project is built using the Playdate SDK and Lua programming language. The app is designed to be simple yet feature-rich, providing a satisfying dice rolling experience on the Playdate console.
-
-### Code organization
-
-- **Configuration:** All configurable values are at the top of `main.lua`
-- **Error handling:** Comprehensive nil checks and error recovery
-- **Resource management:** Proper loading and error handling for fonts and sounds
-- **Performance:** Optimized drawing and update functions
-
-### Configuration
-
-The app's main configuration is centralized at the top of `main.lua` for easy customization:
-
-- **Dice visuals:** Configure size and spacing for each die type
-- **Sound effects:** Adjust playback rate variation and file paths
-- **Animation:** Customize roll/flip animation durations
-- **Fonts:** Set font paths and sizes
-- **UI text:** Customize button prompts and messages
-
-### AI Disclosure
+## AI Disclosure
 
 This project was built using Cursor as a way to begin to familiarize myself with that coding platform on a personal project, as well as interfacing with the Playdate hardware.
 
 ## License
 
-This project is licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License - see the LICENSE file for details.
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Share it and remix it, just give credit, keep it non-commercial, and use the same license. Full details are in [LICENSE](LICENSE).
