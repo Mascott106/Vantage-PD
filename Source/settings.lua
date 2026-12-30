@@ -4,8 +4,8 @@ local gfx <const> = playdate.graphics
 
 local SAVE_FILE <const> = "settings"
 local SCREEN_WIDTH <const> = 400
-local ROW_HEIGHT <const> = 34
-local FIRST_ROW_Y <const> = 48
+local ROW_HEIGHT <const> = 31
+local FIRST_ROW_Y <const> = 42
 local MARGIN <const> = 20
 
 -- Want another setting? Add a default here and a row below, then read it with Settings.get
@@ -14,6 +14,7 @@ local values = {
 	volume = 3,
 	varyPitch = true,
 	rememberDie = true,
+	rollHistory = 3,
 }
 
 local rows = {
@@ -21,6 +22,7 @@ local rows = {
 	{key = "volume", label = "Sound", values = {0, 1, 2, 3}, names = {"Off", "Low", "Medium", "High"}},
 	{key = "varyPitch", label = "Vary pitch", values = {false, true}, names = {"Off", "On"}},
 	{key = "rememberDie", label = "Remember die", values = {false, true}, names = {"Off", "On"}},
+	{key = "rollHistory", label = "Roll history", values = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9}, names = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"}},
 }
 
 local VOLUME_LEVELS <const> = {[0] = 0, [1] = 0.25, [2] = 0.5, [3] = 1}
@@ -119,7 +121,7 @@ function Settings.draw(font)
 	gfx.setFont(font)
 
 	local textOffset = (ROW_HEIGHT - font:getHeight()) / 2
-	gfx.drawTextAligned("Settings", SCREEN_WIDTH / 2, 10, kTextAlignment.center)
+	gfx.drawTextAligned("Settings", SCREEN_WIDTH / 2, 8, kTextAlignment.center)
 
 	for i, row in ipairs(rows) do
 		local y = FIRST_ROW_Y + (i - 1) * ROW_HEIGHT
@@ -134,5 +136,5 @@ function Settings.draw(font)
 		gfx.setImageDrawMode(gfx.kDrawModeCopy)
 	end
 
-	gfx.drawTextAligned("A: Change    B: Done", SCREEN_WIDTH / 2, 200, kTextAlignment.center)
+	gfx.drawTextAligned("A: Change    B: Done", SCREEN_WIDTH / 2, 205, kTextAlignment.center)
 end

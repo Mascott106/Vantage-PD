@@ -72,6 +72,10 @@ local fontResult = nil
 local advantageMode = nil -- nil, "advantage", or "disadvantage"
 local advantageNumber = 0
 
+-- Recent rolls, newest first. Settings decides how many to show
+local MAX_HISTORY = 9
+local rollHistory = {}
+
 -- Timer for random number generation
 local randomNumberTimer = nil
 
@@ -205,6 +209,30 @@ local function playDiceSound()
 	return rate
 end
 
+-- Adds the latest roll to the history, using whichever die counts
+local function recordRoll()
+	local result = currentNumber
+	if advantageMode == "advantage" then
+		result = math.max(currentNumber, advantageNumber)
+	elseif advantageMode == "disadvantage" then
+		result = math.min(currentNumber, advantageNumber)
+	end
+
+	local entry = currentDice.name .. ": " .. result
+	if currentDice.name == "Coin" then
+		entry = result == 1 and "Heads" or "Tails"
+	end
+	table.insert(rollHistory, 1, entry)
+	rollHistory[MAX_HISTORY + 1] = nil
+end
+
+local function drawHistory()
+	local font = gfx.getSystemFont()
+	for i = 1, math.min(Settings.get("rollHistory"), #rollHistory) do
+		font:drawText(rollHistory[i], 8, 8 + (i - 1) * 18)
+	end
+end
+
 local function saveSettings()
 	Settings.save(currentDice.name)
 end
@@ -309,6 +337,7 @@ local function updateGame()
 			else
 				advantageNumber = 0
 			end
+			recordRoll()
 			-- Play sound
 			local randomRate = playDiceSound()
 			local delayTime = currentDice.name == "Coin" and COIN_FLIP_DELAY or DICE_ROLL_DELAY
@@ -368,6 +397,8 @@ local function drawGame()
 	if advantageMode then
 		gfx.drawText("!", SCREEN_WIDTH - fontUI:getTextWidth("!") - 8, 8)
 	end
+
+	drawHistory()
 
 	-- Result text
 	local resultText, advText = "", ""
