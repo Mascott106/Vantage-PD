@@ -63,6 +63,9 @@ local THUD_TIME = 50 -- ms with a 3px outline after landing, 2 or 3 frames
 local SETTLE_TIME = 40 -- ms at 2px after that, 2 frames
 local FLICKER_TIME = 40 -- ms between numbers while rolling
 
+-- How long the second die takes to slide out from behind the first, or back in
+local SLIDE_TIME = 180 -- ms
+
 -- Font file paths
 local FONT_UI_PATH = "fonts/Roobert-20-Medium"
 local FONT_RESULT_PATH = "fonts/Roobert-24-Medium"
@@ -79,6 +82,10 @@ local fontResult = nil
 local advantageMode = nil -- nil, "advantage", or "disadvantage"
 local advantageNumber = 0
 
+-- Sliding the second die in and out. 0 is tucked away, 1 is fully out
+local slideFrom, slideTo, slideStart = 0, 0, 0
+local leavingNumber = 0 -- what the second die shows while it slides away
+
 -- Recent rolls, newest first. Settings decides how many to show
 local MAX_HISTORY = 9
 local rollHistory = {}
@@ -91,6 +98,18 @@ local motions = {} -- how each die is moving, left one first
 local randomNumberTimer = nil
 
 -- Shape drawing functions
+local solidShape = false -- fill in the die so it covers whatever's behind it
+
+local function drawShapePolygon(polygon)
+	if solidShape then
+		polygon:close()
+		gfx.setColor(gfx.getBackgroundColor())
+		gfx.fillPolygon(polygon)
+		gfx.setColor(gfx.kColorBlack)
+	end
+	gfx.drawPolygon(polygon)
+end
+
 local function drawCircle(x, y, radius)
 	gfx.drawCircleInRect(x - radius, y - radius, radius * 2, radius * 2)
 end
@@ -99,6 +118,11 @@ local function drawSquare(x, y, size)
 	-- Scale up so the diagonal matches the diameter of polygons
 	local scale = math.sqrt(2)
 	local halfSize = (size * scale) / 2
+	if solidShape then
+		gfx.setColor(gfx.getBackgroundColor())
+		gfx.fillRect(x - halfSize, y - halfSize, size * scale, size * scale)
+		gfx.setColor(gfx.kColorBlack)
+	end
 	gfx.drawRect(x - halfSize, y - halfSize, size * scale, size * scale)
 end
 
@@ -115,7 +139,7 @@ local function drawTriangle(x, y, size)
 		table.insert(points, playdate.geometry.point.new(p1.x, p1.y))
 		local polygon = playdate.geometry.polygon.new(points)
 		if polygon then
-			gfx.drawPolygon(polygon)
+			drawShapePolygon(polygon)
 		end
 	end
 end
@@ -131,7 +155,7 @@ local function drawPentagon(x, y, size)
 	end
 	table.insert(points, points[1])
 	local polygon = playdate.geometry.polygon.new(points)
-	gfx.drawPolygon(polygon)
+	drawShapePolygon(polygon)
 end
 
 local function drawOctagon(x, y, size)
@@ -145,7 +169,7 @@ local function drawOctagon(x, y, size)
 	end
 	table.insert(points, points[1])
 	local polygon = playdate.geometry.polygon.new(points)
-	gfx.drawPolygon(polygon)
+	drawShapePolygon(polygon)
 end
 
 local function drawDodecagon(x, y, size)
@@ -160,7 +184,7 @@ local function drawDodecagon(x, y, size)
 	end
 	table.insert(points, points[1])
 	local polygon = playdate.geometry.polygon.new(points)
-	gfx.drawPolygon(polygon)
+	drawShapePolygon(polygon)
 end
 
 local function drawIcosahedron(x, y, size)
@@ -175,7 +199,7 @@ local function drawIcosahedron(x, y, size)
 	end
 	table.insert(points, points[1])
 	local polygon = playdate.geometry.polygon.new(points)
-	gfx.drawPolygon(polygon)
+	drawShapePolygon(polygon)
 end
 
 local function drawPentacontagon(x, y, size)
@@ -189,7 +213,7 @@ local function drawPentacontagon(x, y, size)
 	end
 	table.insert(points, points[1])
 	local polygon = playdate.geometry.polygon.new(points)
-	gfx.drawPolygon(polygon)
+	drawShapePolygon(polygon)
 end
 
 -- Map shape names to draw functions
@@ -272,6 +296,45 @@ local function isRolling()
 		if elapsed < motion.time then return true end
 	end
 	return false
+end
+
+-- How far out the second die is, from 0 to 1
+local function getSlide()
+	local progress = (playdate.getCurrentTimeMilliseconds() - slideStart) / SLIDE_TIME
+	if progress >= 1 then return slideTo end
+	local eased = 1 - (1 - progress) ^ 2
+	return slideFrom + (slideTo - slideFrom) * eased
+end
+
+-- The numbers on the left and right dice. The one that counts goes on the left
+local function getPairNumbers()
+	if advantageNumber == 0 then
+		return currentNumber, advantageMode and 0 or leavingNumber
+	end
+	local high = math.max(currentNumber, advantageNumber)
+	local low = math.min(currentNumber, advantageNumber)
+	if advantageMode == "disadvantage" then
+		return low, high
+	end
+	return high, low
+end
+
+local function setAdvantageMode(mode)
+	-- The front die keeps the number it was showing
+	currentNumber, leavingNumber = getPairNumbers()
+	if mode then
+		leavingNumber = 0
+		motions[2] = nil -- the second die starts out blank
+	end
+	advantageMode = mode
+	advantageNumber = 0
+
+	local target = mode and 1 or 0
+	if target ~= slideTo then
+		slideFrom = getSlide()
+		slideTo = target
+		slideStart = playdate.getCurrentTimeMilliseconds()
+	end
 end
 
 local function drawHistory(rolling)
@@ -357,21 +420,9 @@ local function updateGame()
 	-- Toggle advantage/disadvantage
 	if currentDice and currentDice.name ~= "Coin" then
 		if playdate.buttonJustPressed(playdate.kButtonUp) then
-			if advantageMode == "advantage" then
-				advantageMode = nil
-				advantageNumber = 0
-			else
-				advantageMode = "advantage"
-				advantageNumber = 0
-			end
+			setAdvantageMode(advantageMode ~= "advantage" and "advantage" or nil)
 		elseif playdate.buttonJustPressed(playdate.kButtonDown) then
-			if advantageMode == "disadvantage" then
-				advantageMode = nil
-				advantageNumber = 0
-			else
-				advantageMode = "disadvantage"
-				advantageNumber = 0
-			end
+			setAdvantageMode(advantageMode ~= "disadvantage" and "disadvantage" or nil)
 		end
 	else
 		advantageMode = nil
@@ -406,6 +457,7 @@ local function updateGame()
 		currentNumber = 0
 		advantageNumber = 0
 		advantageMode = nil
+		slideFrom, slideTo, leavingNumber = 0, 0, 0
 		if randomNumberTimer then
 			randomNumberTimer:remove()
 			randomNumberTimer = nil
@@ -422,6 +474,7 @@ local function updateGame()
 		currentNumber = 0
 		advantageNumber = 0
 		advantageMode = nil
+		slideFrom, slideTo, leavingNumber = 0, 0, 0
 		if randomNumberTimer then
 			randomNumberTimer:remove()
 			randomNumberTimer = nil
@@ -430,7 +483,7 @@ local function updateGame()
 end
 
 -- Draws one die and its number. Index picks which motion it follows
-local function drawDie(index, x, y, size, number)
+local function drawDie(index, x, y, size, number, solid)
 	local isCoin = currentDice.name == "Coin"
 	local text = ""
 	if number > 0 then
@@ -472,7 +525,9 @@ local function drawDie(index, x, y, size, number)
 		-- Squashing it side to side makes it look like it's flipping
 		gfx.drawEllipseInRect(x - coinWidth/2, y - size/2, coinWidth, size)
 	else
+		solidShape = solid
 		shapeDrawFunctions[currentDice.shape](x, y, size/2)
+		solidShape = false
 	end
 	gfx.setLineWidth(1)
 
@@ -510,15 +565,17 @@ local function drawGame()
 	local shapeSize = visuals.size
 	local spacing = shapeSize * visuals.spacing
 
-	if advantageMode and advantageNumber > 0 then
-		-- Two dice side by side, the one that counts goes on the left
-		local left = math.max(currentNumber, advantageNumber)
-		local right = math.min(currentNumber, advantageNumber)
-		if advantageMode == "disadvantage" then
-			left, right = right, left
+	local slide = getSlide()
+	if slide > 0 then
+		-- Two dice side by side. The right one is drawn first so it slides behind the left
+		local left, right = getPairNumbers()
+		local sliding = slide < 1
+		local offset = spacing / 2
+		if sliding then
+			offset = math.floor(offset * slide + 0.5)
 		end
-		drawDie(1, shapeCenterX - spacing/2, shapeCenterY, shapeSize, left)
-		drawDie(2, shapeCenterX + spacing/2, shapeCenterY, shapeSize, right)
+		drawDie(2, shapeCenterX + offset, shapeCenterY, shapeSize, right)
+		drawDie(1, shapeCenterX - offset, shapeCenterY, shapeSize, left, sliding)
 	else
 		drawDie(1, shapeCenterX, shapeCenterY, shapeSize, currentNumber)
 	end

@@ -13,7 +13,7 @@ A little dice roller for the [Playdate](https://play.date). It flips coins, roll
 | Up | Turn advantage on or off |
 | Down | Turn disadvantage on or off |
 
-With advantage or disadvantage on, you'll see a `!` in the top right corner. Your next roll throws two dice, and the one that counts is always on the left. Coins sit this one out, and switching dice turns it back off.
+With advantage or disadvantage on, a second die slides out from behind the first and you'll see a `!` in the top right corner. Each roll throws both dice, and the one that counts is always on the left. Coins sit this one out, and switching dice turns it back off.
 
 ## Settings
 
