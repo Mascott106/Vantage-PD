@@ -1,8 +1,7 @@
  param (
     [string]$build = ".\Builds",
     [string]$source = ".\Source",
-    [string]$name = (Get-Item -Path .).BaseName,
-    [switch]$dontbuild = $false
+    [string]$name = (Get-Item -Path .).BaseName
  )
 
 # Close Simulator
@@ -27,22 +26,29 @@ if ($sim)
 $pdx = Join-Path -Path "$build" -ChildPath "$name.pdx"
 
 # Create build folder if not present
-if (!$dontbuild)
-{
-    New-Item -ItemType Directory -Force -Path "$build"
-}
+New-Item -ItemType Directory -Force -Path "$build"
 
 # Clean build folder
-if (!$dontbuild)
-{
-    Remove-Item "$build\*" -Recurse -Force 
-}
+Remove-Item "$build\*" -Recurse -Force 
 
 # Build
-if (!$dontbuild)
+pdc -sdkpath "$Env:PLAYDATE_SDK_PATH" "$source" "$pdx"
+
+if ($LASTEXITCODE -ne 0)
 {
-    pdc -sdkpath "$Env:PLAYDATE_SDK_PATH" "$source" "$pdx"
+    Write-Host "Build failed, so there's nothing to run."
+    exit 1
 }
+
+# Update the copy in the Simulator's main menu so it never falls behind
+$installed = "$Env:PLAYDATE_SDK_PATH\Disk\Games\$name.pdx"
+
+if (Test-Path "$installed")
+{
+    Remove-Item "$installed" -Recurse -Force
+}
+
+Copy-Item "$pdx" "$installed" -Recurse
 
 # Run (Simulator)
 & "$Env:PLAYDATE_SDK_PATH\bin\PlaydateSimulator.exe" "$pdx"

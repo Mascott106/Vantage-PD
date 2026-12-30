@@ -9,27 +9,16 @@ if [[ -z $NOCOLOR && -n $(command -v tput) ]]; then
 fi
 
 function display_help() {
-    printf "%s\n\n" "${0} build|run|-h|--help|"
+    printf "%s\n\n" "${0} build|-h|--help"
     printf "%-16s\n" "build: Builds the project and runs the Simulator"
-    printf "%-16s\n" "run  : Skips building the project and runs the Simulator"
     printf "\n"
     printf "%s\n\n" "Set NOCOLOR=1 to disable terminal coloring"
     exit 0
 }
 
-# We don't need fancy flags/operators for two commands
-case $1 in
-    "build")
-        BUILD=1
-        ;;
-    "run")
-        BUILD=0
-        ;;
-    *)
-        display_help
-        exit 1
-        ;;
-esac
+if [[ $1 != "build" ]]; then
+    display_help
+fi
 
 # Set some paths
 BUILD_DIR="./Builds"
@@ -101,18 +90,16 @@ function make_build_dir() {
 function clean_build_dir() {
     if [[ -d "${BUILD_DIR}" ]]; then
         log "Cleaning build directory..."
-        rm -rfv "${BUILD_DIR}/*"
+        rm -rfv "${BUILD_DIR:?}"/*
         chk_err
     fi
 }
 
 # Compile the PDX
 function build_pdx() {
-    if [[ $BUILD == 1 ]]; then
-        log "Building PDX with 'pdc'..."
-        $PLAYDATE_SDK_PATH/bin/pdc -sdkpath "${PLAYDATE_SDK_PATH}" "${SOURCE_DIR}" "${PDX_PATH}"
-        chk_err
-    fi
+    log "Building PDX with 'pdc'..."
+    $PLAYDATE_SDK_PATH/bin/pdc -sdkpath "${PLAYDATE_SDK_PATH}" "${SOURCE_DIR}" "${PDX_PATH}"
+    chk_err
 }
 
 # Run the PDX with Simulator
@@ -127,17 +114,10 @@ function run_pdx() {
 
 
 #### MAIN SCRIPT ####
-if [[ $BUILD == 1 ]]; then
-    log "Attempting a build and run of PDX..."
-    make_build_dir
-    clean_build_dir
-    check_pdxinfo
-    build_pdx
-    check_close_sim
-    run_pdx
-else
-    log "Attempting to run PDX: ${PDX_PATH}..."
-    check_close_sim
-    run_pdx
-fi
-
+log "Attempting a build and run of PDX..."
+make_build_dir
+clean_build_dir
+check_pdxinfo
+build_pdx
+check_close_sim
+run_pdx
