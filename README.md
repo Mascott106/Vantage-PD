@@ -1,6 +1,6 @@
 # Vantage PD
 
-![Vantage PD card art](Source/card.png)
+![Vantage PD card art](Source/SystemAssets/card.png)
 
 A little dice roller for the [Playdate](https://play.date). It flips coins, rolls everything from a d4 to a d100, and handles advantage and disadvantage for you. Handy for D&D night, or for settling who has to get up and grab the snacks.
 

@@ -4,3 +4,4 @@ description=A Playdate game
 bundleID=com.mascott.vantage
 version=0.0.1
 buildNumber=1
+imagePath=SystemAssets
