@@ -267,13 +267,16 @@ end
 -- Adds the latest roll to the history, using whichever die counts
 local function recordRoll()
 	local result = currentNumber
+	local suffix = "" -- A or D, so you can tell how it was rolled later
 	if advantageMode == "advantage" then
 		result = math.max(currentNumber, advantageNumber)
+		suffix = " A"
 	elseif advantageMode == "disadvantage" then
 		result = math.min(currentNumber, advantageNumber)
+		suffix = " D"
 	end
 
-	local entry = currentDice.name .. ": " .. result
+	local entry = currentDice.name .. ": " .. result .. suffix
 	if currentDice.name == "Coin" then
 		entry = result == 1 and "Heads" or "Tails"
 	end
@@ -400,6 +403,24 @@ local function drawHistory(rolling)
 	local skip = rolling and 1 or 0
 	for i = 1, math.min(count, #entries - skip) do
 		font:drawText(entries[i + skip], 8, 8 + (i - 1) * 18)
+	end
+end
+
+-- Top right corner. The arrow points the same way as the button that turns the mode on
+local function drawModeLabel()
+	if not advantageMode then return end
+	local font = gfx.getSystemFont()
+	local isUp = advantageMode == "advantage"
+	local text = isUp and "Advantage" or "Disadvantage"
+	local x = SCREEN_WIDTH - 8 - font:getTextWidth(text)
+	font:drawText(text, x, 8)
+
+	local left, middle, right = x - 16, x - 11, x - 6
+	local top, bottom = 12, 20
+	if isUp then
+		gfx.fillTriangle(middle, top, left, bottom, right, bottom)
+	else
+		gfx.fillTriangle(middle, bottom, left, top, right, top)
 	end
 end
 
@@ -618,10 +639,7 @@ local function drawGame()
 	local diceY = 24
 	gfx.drawText(diceText, diceX, diceY)
 
-	-- Exclamation mark for advantage/disadvantage
-	if advantageMode then
-		gfx.drawText("!", SCREEN_WIDTH - fontUI:getTextWidth("!") - 8, 8)
-	end
+	drawModeLabel()
 
 	-- Practice rolls aren't in the history, so there's nothing to hide
 	drawHistory(isRolling() and not Tutorial.isActive())

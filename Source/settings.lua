@@ -4,10 +4,14 @@ local gfx <const> = playdate.graphics
 
 local SAVE_FILE <const> = "settings"
 local SCREEN_WIDTH <const> = 400
-local ROW_HEIGHT <const> = 25
-local FIRST_ROW_Y <const> = 33
+-- Letters are 26px tall with the tails on p and y, so this leaves room around the highlight
+local ROW_HEIGHT <const> = 32
+local FIRST_ROW_Y <const> = 36
+local ROWS_VISIBLE <const> = 5 -- any more than this and it scrolls
+local HIGHLIGHT_X <const> = 22 -- leaves space on the right for the scroll arrows
+local HIGHLIGHT_PADDING <const> = 10
 local MARGIN <const> = 20
-local HINT_Y <const> = 209
+local HINT_Y <const> = 206
 
 -- Want another setting? Add a default here and a row below, then read it with Settings.get
 local values = {
@@ -49,6 +53,7 @@ local VOLUME_LEVELS <const> = {[0] = 0, [1] = 0.25, [2] = 0.5, [3] = 1}
 local lastDie = nil
 local tutorialDone = false
 local selectedRow = 1
+local rowScroll = 0 -- how many rows are hidden above the top
 local isOpen = false
 local showingCredits = false
 local creditsScroll = 0 -- how many lines are hidden above the top
@@ -126,6 +131,7 @@ end
 
 function Settings.open()
 	selectedRow = 1
+	rowScroll = 0
 	showingCredits = false
 	isOpen = true
 	applyDisplay() -- the tutorial might be previewing dark mode
@@ -178,6 +184,20 @@ function Settings.update()
 	elseif playdate.buttonJustPressed(playdate.kButtonRight) or playdate.buttonJustPressed(playdate.kButtonA) then
 		changeSelected(1)
 	end
+
+	-- Keep the selected row on screen
+	rowScroll = math.max(math.min(rowScroll, selectedRow - 1), selectedRow - ROWS_VISIBLE)
+end
+
+-- Little arrows on the right when there's more to see. Each y is the middle of the arrow
+local function drawScrollArrows(hasMoreAbove, hasMoreBelow, topY, bottomY)
+	local x = SCREEN_WIDTH - 10
+	if hasMoreAbove then
+		gfx.fillTriangle(x, topY - 4, x - 5, topY + 3, x + 5, topY + 3)
+	end
+	if hasMoreBelow then
+		gfx.fillTriangle(x, bottomY + 4, x - 5, bottomY - 3, x + 5, bottomY - 3)
+	end
 end
 
 local function drawCredits()
@@ -192,16 +212,8 @@ local function drawCredits()
 		smallFont:drawTextAligned(credit[2], SCREEN_WIDTH - MARGIN, y, kTextAlignment.right)
 	end
 
-	-- Little arrows on the right when there's more to see
-	local arrowX = SCREEN_WIDTH - MARGIN / 2
-	if creditsScroll > 0 then
-		local y = CREDITS_Y + 4
-		gfx.fillTriangle(arrowX, y, arrowX - 5, y + 7, arrowX + 5, y + 7)
-	end
-	if creditsScroll < MAX_CREDITS_SCROLL then
-		local y = CREDITS_Y + (CREDITS_VISIBLE - 1) * CREDITS_LINE_HEIGHT + 12
-		gfx.fillTriangle(arrowX, y, arrowX - 5, y - 7, arrowX + 5, y - 7)
-	end
+	local lastLineY = CREDITS_Y + (CREDITS_VISIBLE - 1) * CREDITS_LINE_HEIGHT
+	drawScrollArrows(creditsScroll > 0, creditsScroll < MAX_CREDITS_SCROLL, CREDITS_Y + 8, lastLineY + 8)
 
 	local hint = MAX_CREDITS_SCROLL > 0 and "Up/Down: Scroll    B: Back" or "B: Back"
 	gfx.drawTextAligned(hint, SCREEN_WIDTH / 2, HINT_Y, kTextAlignment.center)
@@ -216,28 +228,33 @@ function Settings.draw(font)
 		return
 	end
 
-	local textOffset = (ROW_HEIGHT - font:getHeight()) / 2
 	gfx.drawTextAligned("Settings", SCREEN_WIDTH / 2, 2, kTextAlignment.center)
 
 	-- Comes from pdxinfo, so there's nothing to update here for a new release
 	local smallFont = gfx.getSystemFont()
 	smallFont:drawTextAligned("v" .. playdate.metadata.version, SCREEN_WIDTH - MARGIN, 8, kTextAlignment.right)
 
-	for i, row in ipairs(rows) do
-		local y = FIRST_ROW_Y + (i - 1) * ROW_HEIGHT
+	local textLeft = HIGHLIGHT_X + HIGHLIGHT_PADDING
+	local textRight = SCREEN_WIDTH - textLeft
+	for line = 1, math.min(ROWS_VISIBLE, #rows) do
+		local i = line + rowScroll
+		local row = rows[i]
+		local y = FIRST_ROW_Y + (line - 1) * ROW_HEIGHT
 		local valueText = row.values and row.names[valueIndex(row, values[row.key])] or ""
 		if i == selectedRow then
 			if row.values then
 				valueText = "< " .. valueText .. " >"
 			end
-			-- Starts a little low so it doesn't cut off letters like p and y in the row above
-			gfx.fillRoundRect(MARGIN - 10, y + 2, SCREEN_WIDTH - (MARGIN - 10) * 2, ROW_HEIGHT, 6)
+			gfx.fillRoundRect(HIGHLIGHT_X, y + 1, SCREEN_WIDTH - HIGHLIGHT_X * 2, ROW_HEIGHT - 1, 6)
 			gfx.setImageDrawMode(gfx.kDrawModeFillWhite)
 		end
-		gfx.drawText(row.label, MARGIN, y + textOffset)
-		gfx.drawTextAligned(valueText, SCREEN_WIDTH - MARGIN, y + textOffset, kTextAlignment.right)
+		gfx.drawText(row.label, textLeft, y)
+		gfx.drawTextAligned(valueText, textRight, y, kTextAlignment.right)
 		gfx.setImageDrawMode(gfx.kDrawModeCopy)
 	end
+
+	local lastRowY = FIRST_ROW_Y + (ROWS_VISIBLE - 1) * ROW_HEIGHT
+	drawScrollArrows(rowScroll > 0, rowScroll < #rows - ROWS_VISIBLE, FIRST_ROW_Y + 16, lastRowY + 16)
 
 	local hint = rows[selectedRow].hint or "A: Change    B: Done"
 	gfx.drawTextAligned(hint, SCREEN_WIDTH / 2, HINT_Y, kTextAlignment.center)

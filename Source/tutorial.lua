@@ -11,9 +11,11 @@ local RESULT_TIME <const> = 800 -- ms to look at a roll before moving on
 local steps <const> = {
 	{lines = {"Welcome to Vantage", "Press A to Roll"}, buttons = {playdate.kButtonA}, pause = RESULT_TIME},
 	{lines = {"Press Up for Advantage"}, buttons = {playdate.kButtonUp}},
-	{lines = {"Press A to Roll", "Higher value counts"}, buttons = {playdate.kButtonA}, pause = RESULT_TIME},
-	{lines = {"Left/Right to Change"}, buttons = {playdate.kButtonLeft, playdate.kButtonRight}},
-	{lines = {"Settings in the menu", "Press A to Roll"}, buttons = {playdate.kButtonA}},
+	{lines = {"Press A to Roll", "Higher Value Counts"}, buttons = {playdate.kButtonA}, pause = RESULT_TIME},
+	{lines = {"Press Down for Disadvantage"}, buttons = {playdate.kButtonDown}},
+	{lines = {"Press A to Roll", "Lower Value Counts"}, buttons = {playdate.kButtonA}, pause = RESULT_TIME},
+	{lines = {"Press Left/Right to Change"}, buttons = {playdate.kButtonLeft, playdate.kButtonRight}},
+	{lines = {"Press Menu for Settings", "Press A to Roll"}, buttons = {playdate.kButtonA}},
 }
 
 -- The last step loops through these to show what's in the settings.
@@ -56,6 +58,15 @@ function Tutorial.getDemo()
 	return demo[elapsed // DEMO_TIME % #demo + 1]
 end
 
+-- True while there's something to watch first: the die dropping in at the start,
+-- or the first time through the settings demo
+local function isWatching()
+	if Tutorial.isLastStep() then
+		return playdate.getCurrentTimeMilliseconds() - stepStart < #demo * DEMO_TIME
+	end
+	return Welcome.isDropping()
+end
+
 -- Calls whenDone at the end
 function Tutorial.start(whenDone)
 	goToStep(1)
@@ -71,7 +82,7 @@ end
 -- Whether the dice should react to this button right now
 function Tutorial.allows(button)
 	if not currentStep then return true end
-	if hasPressed or Welcome.isDropping() then return false end
+	if hasPressed or isWatching() then return false end
 	for _, allowed in ipairs(steps[currentStep].buttons) do
 		if allowed == button then return true end
 	end
@@ -104,7 +115,7 @@ function Tutorial.draw(font)
 		return
 	end
 	gfx.drawTextAligned(lines[1], 200, 180, kTextAlignment.center)
-	if not Welcome.isDropping() then -- no point asking for a roll before the die shows up
+	if not isWatching() then -- don't ask for a roll until it'll do something
 		gfx.drawTextAligned(lines[2], 200, 205, kTextAlignment.center)
 	end
 end

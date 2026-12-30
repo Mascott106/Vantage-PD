@@ -15,7 +15,7 @@ The first time you open it, a quick tutorial walks you through the basics.
 | Up | Turn advantage on or off |
 | Down | Turn disadvantage on or off |
 
-With advantage or disadvantage on, a second die slides out from behind the first and you'll see a `!` in the top right corner. Each roll throws both dice, and the one that counts is always on the left. Coins sit this one out, and switching dice turns it back off.
+With advantage or disadvantage on, a second die slides out from behind the first and the top right corner shows an up arrow for advantage or a down arrow for disadvantage. Each roll throws both dice, and the one that counts is always on the left. Coins sit this one out, and switching dice turns it back off.
 
 ## Settings
 
@@ -25,7 +25,7 @@ Press the Playdate's Menu button and pick "settings". From there you can change:
 - Sound volume, or turn it off
 - Whether each roll's pitch varies a bit
 - Whether the app remembers your last die
-- How many recent rolls show in the top left corner, up to 9. It starts at 0, which is off
+- How many recent rolls show in the top left corner, up to 9. It starts at 0, which is off. An A or D after a roll means it had advantage or disadvantage
 
 Up and Down move around, Left, Right or A change things, and B takes you back to your dice. Your choices are saved for next time. If you want another look at the tutorial, pick "Replay tutorial" and press A. "Credits" is right below it.
 
