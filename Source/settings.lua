@@ -17,7 +17,6 @@ local HINT_Y <const> = 206
 local values = {
 	darkMode = false,
 	dice3D = true,
-	volume = 3,
 	varyPitch = true,
 	rememberDie = true,
 	rollHistory = 0,
@@ -26,10 +25,9 @@ local values = {
 local rows = {
 	{key = "darkMode", label = "Dark mode", values = {false, true}, names = {"Off", "On"}},
 	{key = "dice3D", label = "Dice", values = {true, false}, names = {"3D", "2D"}},
-	{key = "volume", label = "Sound", values = {0, 1, 2, 3}, names = {"Off", "Low", "Medium", "High"}},
+	{key = "rollHistory", label = "Roll history", values = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9}, names = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"}},
 	{key = "varyPitch", label = "Vary pitch", values = {false, true}, names = {"Off", "On"}},
 	{key = "rememberDie", label = "Remember die", values = {false, true}, names = {"Off", "On"}},
-	{key = "rollHistory", label = "Roll history", values = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9}, names = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"}},
 	-- These have no values, so A opens them instead
 	{key = "replayTutorial", label = "Replay tutorial", hint = "A: Start    B: Done"},
 	{key = "credits", label = "Credits", hint = "A: View    B: Done"},
@@ -49,8 +47,6 @@ local CREDITS_Y <const> = 70
 local CREDITS_LINE_HEIGHT <const> = 25
 local CREDITS_VISIBLE <const> = 5 -- any more than this and it scrolls
 local MAX_CREDITS_SCROLL <const> = math.max(0, #credits - CREDITS_VISIBLE)
-
-local VOLUME_LEVELS <const> = {[0] = 0, [1] = 0.25, [2] = 0.5, [3] = 1}
 
 local lastDie = nil
 local tutorialDone = false
@@ -83,10 +79,6 @@ end
 
 function Settings.get(key)
 	return values[key]
-end
-
-function Settings.getVolume()
-	return VOLUME_LEVELS[values.volume]
 end
 
 function Settings.getLastDie()

@@ -133,10 +133,8 @@ local function playDiceSound()
 	if Settings.get("varyPitch") then
 		rate = MIN_DEVIATION + (math.random() * (MAX_DEVIATION - MIN_DEVIATION))
 	end
-	local volume = Settings.getVolume()
 	local diceSound = currentDice.name == "Coin" and flipSound or rollSound
-	if diceSound and volume > 0 then
-		diceSound:setVolume(volume)
+	if diceSound then
 		diceSound:setRate(rate)
 		diceSound:play()
 	end
@@ -378,7 +376,7 @@ local function setupSettings()
 	tilts = newTilts()
 
 	Settings.onChange = function(key)
-		if key == "volume" or key == "varyPitch" then
+		if key == "varyPitch" then
 			playDiceSound() -- so you can hear what you picked
 		elseif key == "dice3D" then
 			-- 2D and 3D roll differently, so land anything still moving
