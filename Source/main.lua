@@ -104,7 +104,7 @@ local rollHistory = {}
 -- When the current roll started, nil if nothing has been rolled
 local rollStart = nil
 local shakeReadyAt = 0 -- no shake roll before this, so the result stays up for a moment
-local SHAKE_READ_TIME <const> = 1000 -- ms after the dice have settled
+local SHAKE_READ_TIME <const> = 700 -- ms after the dice have settled
 local motions = {} -- how each die is moving, left one first. The 3D d100 has two for each row
 local tilts = {} -- how each die sits, in the same order, so they don't all look the same
 
@@ -280,7 +280,7 @@ local function hasActiveMotion()
 	return false
 end
 
--- Shakes wait until every die has landed, then a second longer so you can read the number
+-- Shakes wait until every die has landed, then a bit longer so you can read the number
 local function lockShakesUntilRead()
 	local longest = 0
 	for _, motion in ipairs(motions) do
