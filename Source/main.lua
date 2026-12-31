@@ -485,7 +485,7 @@ local function setupSettings()
 		saveSettings()
 		needsRedraw = true
 	end)
-	shakeMenuItem = menu:addCheckmarkMenuItem("shake to roll", Settings.get("shakeToRoll"), function(value)
+	shakeMenuItem = menu:addCheckmarkMenuItem("shake", Settings.get("shakeToRoll"), function(value)
 		Settings.set("shakeToRoll", value)
 		saveSettings()
 		needsRedraw = true
