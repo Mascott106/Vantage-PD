@@ -94,12 +94,15 @@ function Tutorial.allows(button)
 end
 
 -- Run this after the dice have handled their buttons. isBusy means they're still moving.
+-- shook is true if the player rolled by shaking on this frame.
 -- Returns true if what the tutorial shows on screen changed
-function Tutorial.update(isBusy)
+function Tutorial.update(isBusy, shook)
 	if not currentStep then return false end
 
 	for _, button in ipairs(steps[currentStep].buttons) do
-		if Tutorial.allows(button) and playdate.buttonJustPressed(button) then hasPressed = true end
+		if Tutorial.allows(button) and (playdate.buttonJustPressed(button) or (shook and button == playdate.kButtonA)) then
+			hasPressed = true
+		end
 	end
 
 	local changed = false

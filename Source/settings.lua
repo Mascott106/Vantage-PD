@@ -20,6 +20,7 @@ local values = {
 	dice3D = true,
 	varyPitch = true,
 	navSounds = true,
+	shakeToRoll = false,
 	rememberDie = true,
 	rollHistory = 0,
 }
@@ -30,6 +31,7 @@ local rows = {
 	{key = "rollHistory", label = "Roll history", values = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9}, names = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"}},
 	{key = "varyPitch", label = "Vary pitch", values = {false, true}, names = {"Off", "On"}},
 	{key = "navSounds", label = "Navigation sounds", values = {false, true}, names = {"Off", "On"}},
+	{key = "shakeToRoll", label = "Shake to roll", values = {false, true}, names = {"Off", "On"}},
 	{key = "rememberDie", label = "Remember die", values = {false, true}, names = {"Off", "On"}},
 	-- These have no values, so A opens them instead
 	{key = "replayTutorial", label = "Replay tutorial", hint = "A: Start    B: Done"},

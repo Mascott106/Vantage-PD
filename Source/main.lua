@@ -3,6 +3,7 @@ import "polyhedra"
 import "flatdice"
 import "settings"
 import "navsound"
+import "shake"
 import "intro"
 import "tutorial"
 
@@ -76,6 +77,7 @@ local FONT_RESULT_PATH = "fonts/Roobert-24-Medium"
 
 -- Prompt text
 local ROLL_PROMPT = "A: Roll"
+local SHAKE_ROLL_PROMPT = "A / Shake: Roll"
 local CHANGE_PROMPT = "Left/Right: Change"
 
 -- Font variables
@@ -411,9 +413,14 @@ local function startTutorial()
 	Tutorial.start(finishTutorial)
 end
 
+local function syncAccelerometer()
+	Shake.setActive(not Settings.isOpen() and Settings.get("shakeToRoll"))
+end
+
 local function setupSettings()
 	Settings.load()
 	Intro.hold() -- again, in case dark mode just flipped the screen
+	syncAccelerometer()
 
 	-- Pick up where we left off
 	if Settings.get("rememberDie") then
@@ -449,13 +456,29 @@ local function setupSettings()
 			Tutorial.finish()
 		end
 		clearCrit()
+		Shake.setActive(false)
 		Settings.open()
 		needsRedraw = true
 	end)
-	playdate.gameWillTerminate = saveSettings
-	playdate.deviceWillSleep = saveSettings
-	playdate.gameWillResume = markDirty
-	playdate.deviceDidUnlock = markDirty
+	playdate.gameWillPause = function()
+		Shake.setActive(false)
+	end
+	playdate.gameWillTerminate = function()
+		Shake.setActive(false)
+		saveSettings()
+	end
+	playdate.deviceWillSleep = function()
+		Shake.setActive(false)
+		saveSettings()
+	end
+	playdate.gameWillResume = function()
+		syncAccelerometer()
+		markDirty()
+	end
+	playdate.deviceDidUnlock = function()
+		syncAccelerometer()
+		markDirty()
+	end
 end
 
 local function loadGame()
@@ -500,8 +523,9 @@ local function updateGame()
 		advantageNumber = 0
 	end
 
-	-- Check if A button was just pressed
-	if justPressed(playdate.kButtonA) then
+	-- Check if A button was pressed or the Playdate was shaken
+	local shook = Shake.update()
+	if justPressed(playdate.kButtonA) or (shook and Tutorial.allows(playdate.kButtonA)) then
 		if Tutorial.isLastStep() then
 			Tutorial.finish()
 		end
@@ -558,7 +582,7 @@ local function updateGame()
 		needsRedraw = true
 	end
 
-	if Tutorial.update(isRolling(motions) or getSlide() ~= slideTo or getSwitchShift() ~= 0) then
+	if Tutorial.update(isRolling(motions) or getSlide() ~= slideTo or getSwitchShift() ~= 0, shook) then
 		needsRedraw = true
 	end
 end
@@ -834,9 +858,10 @@ local function drawGame()
 		return
 	end
 	gfx.setFont(fontUI)
-	local rollTextWidth = fontUI:getTextWidth(ROLL_PROMPT)
+	local rollPrompt = Settings.get("shakeToRoll") and SHAKE_ROLL_PROMPT or ROLL_PROMPT
+	local rollTextWidth = fontUI:getTextWidth(rollPrompt)
 	local changeTextWidth = fontUI:getTextWidth(CHANGE_PROMPT)
-	gfx.drawText(ROLL_PROMPT, (SCREEN_WIDTH - rollTextWidth) / 2, SCREEN_HEIGHT - 60)
+	gfx.drawText(rollPrompt, (SCREEN_WIDTH - rollTextWidth) / 2, SCREEN_HEIGHT - 60)
 	gfx.drawText(CHANGE_PROMPT, (SCREEN_WIDTH - changeTextWidth) / 2, SCREEN_HEIGHT - 35)
 end
 
@@ -861,6 +886,7 @@ function playdate.update()
 			return
 		end
 		-- Settings just closed: redraw the game right away without re-handling this frame's button press
+		syncAccelerometer()
 		needsRedraw = true
 	else
 		updateGame()
