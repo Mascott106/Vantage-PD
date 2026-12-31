@@ -30,6 +30,7 @@ function Shake.setActive(shouldRun)
 	if shouldRun == active then return end
 	active = shouldRun
 	reset()
+	lastTrigger = 0 -- each start is a fresh session, so no leftover cooldown
 	if active then
 		playdate.startAccelerometer()
 	else

@@ -103,6 +103,8 @@ local rollHistory = {}
 
 -- When the current roll started, nil if nothing has been rolled
 local rollStart = nil
+local shakeReadyAt = 0 -- no shake roll before this, so the result stays up for a moment
+local SHAKE_READ_TIME <const> = 1000 -- ms after the dice have settled
 local motions = {} -- how each die is moving, left one first. The 3D d100 has two for each row
 local tilts = {} -- how each die sits, in the same order, so they don't all look the same
 
@@ -278,6 +280,15 @@ local function hasActiveMotion()
 	return false
 end
 
+-- Shakes wait until every die has landed, then a second longer so you can read the number
+local function lockShakesUntilRead()
+	local longest = 0
+	for _, motion in ipairs(motions) do
+		if motion.time > longest then longest = motion.time end
+	end
+	shakeReadyAt = rollStart + longest + THUD_TIME + SETTLE_TIME + SHAKE_READ_TIME
+end
+
 -- How far out the second die is, from 0 to 1
 local function getSlide()
 	local progress = (playdate.getCurrentTimeMilliseconds() - slideStart) / SLIDE_TIME
@@ -348,6 +359,7 @@ local function selectDie(index, direction)
 	currentDice = diceTypes[currentDiceIndex]
 	rollStart = nil
 	motions = {}
+	shakeReadyAt = 0 -- nothing to read on a die you just switched to
 	clearCrit()
 	tilts = newTilts()
 	currentNumber = 0
@@ -441,6 +453,7 @@ local function setupSettings()
 			-- 2D and 3D roll differently, so land anything still moving
 			rollStart = nil
 			motions = {}
+			shakeReadyAt = playdate.getCurrentTimeMilliseconds() + SHAKE_READ_TIME
 			clearCrit()
 			bottomRowWon = false -- 2D puts the winner first, so keep it first in 3D too
 		end
@@ -525,6 +538,9 @@ local function updateGame()
 
 	-- Check if A button was pressed or the Playdate was shaken
 	local shook = Shake.update()
+	if shook and (hasActiveMotion() or playdate.getCurrentTimeMilliseconds() < shakeReadyAt) then
+		shook = false -- still rolling, or still showing the number
+	end
 	if justPressed(playdate.kButtonA) or (shook and Tutorial.allows(playdate.kButtonA)) then
 		if Tutorial.isLastStep() then
 			Tutorial.finish()
@@ -558,6 +574,7 @@ local function updateGame()
 			motions[1].time = Welcome.roll(uptime)
 			tilts[1] = Polyhedra.makeTilt("d20") -- it always stops level
 		end
+		lockShakesUntilRead()
 		needsRedraw = true
 	end
 
