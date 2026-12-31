@@ -459,9 +459,14 @@ local function setupSettings()
 			clearCrit()
 			bottomRowWon = false -- 2D puts the winner first, so keep it first in 3D too
 		elseif key == "darkMode" and darkModeMenuItem then
-			darkModeMenuItem:setValue(Settings.get("darkMode"))
-		elseif key == "shakeToRoll" and shakeMenuItem then
-			shakeMenuItem:setValue(Settings.get("shakeToRoll"))
+			if darkModeMenuItem:getValue() ~= Settings.get("darkMode") then
+				darkModeMenuItem:setValue(Settings.get("darkMode"))
+			end
+		elseif key == "shakeToRoll" then
+			if shakeMenuItem and shakeMenuItem:getValue() ~= Settings.get("shakeToRoll") then
+				shakeMenuItem:setValue(Settings.get("shakeToRoll"))
+			end
+			syncAccelerometer()
 		end
 	end
 
@@ -481,12 +486,12 @@ local function setupSettings()
 		needsRedraw = true
 	end)
 	darkModeMenuItem = menu:addCheckmarkMenuItem("dark mode", Settings.get("darkMode"), function(value)
-		Settings.set("darkMode", value)
+		Settings.set("darkMode", value == true)
 		saveSettings()
 		needsRedraw = true
 	end)
 	shakeMenuItem = menu:addCheckmarkMenuItem("shake", Settings.get("shakeToRoll"), function(value)
-		Settings.set("shakeToRoll", value)
+		Settings.set("shakeToRoll", value == true)
 		saveSettings()
 		needsRedraw = true
 	end)
