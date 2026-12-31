@@ -445,6 +445,9 @@ local function setupSettings()
 	end
 
 	playdate.getSystemMenu():addMenuItem("settings", function()
+		if Tutorial.isLastStep() then
+			Tutorial.finish()
+		end
 		clearCrit()
 		Settings.open()
 		needsRedraw = true

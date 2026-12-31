@@ -15,7 +15,7 @@ local steps <const> = {
 	{lines = {"Press Down for Disadvantage"}, buttons = {playdate.kButtonDown}},
 	{lines = {"Press A to Roll", "Lower Value Counts"}, buttons = {playdate.kButtonA}, pause = RESULT_TIME},
 	{lines = {"Press Left/Right to Change"}, buttons = {playdate.kButtonLeft, playdate.kButtonRight}},
-	{lines = {"Press Menu for Settings", "Press A to Roll"}, buttons = {playdate.kButtonA}},
+	{lines = {"Extra Settings in Menu", "Press A to Roll"}, buttons = {playdate.kButtonA}},
 }
 
 -- The last step loops through these to show what's in the settings.
