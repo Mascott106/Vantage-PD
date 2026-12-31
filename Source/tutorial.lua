@@ -33,6 +33,8 @@ local hasPressed = false -- true once this step's button has been used
 local settledAt = nil -- when the dice stopped moving after that
 local stepStart = 0
 local onDone = nil
+local lastDemoIndex = nil
+local lastWatching = nil
 
 Tutorial = {}
 
@@ -41,6 +43,8 @@ local function goToStep(step)
 	stepStart = playdate.getCurrentTimeMilliseconds()
 	hasPressed = false
 	settledAt = nil
+	lastDemoIndex = nil
+	lastWatching = nil
 end
 
 function Tutorial.isActive()
@@ -89,20 +93,35 @@ function Tutorial.allows(button)
 	return false
 end
 
--- Run this after the dice have handled their buttons. isBusy means they're still moving
+-- Run this after the dice have handled their buttons. isBusy means they're still moving.
+-- Returns true if what the tutorial shows on screen changed
 function Tutorial.update(isBusy)
-	if not currentStep then return end
+	if not currentStep then return false end
 
 	for _, button in ipairs(steps[currentStep].buttons) do
 		if Tutorial.allows(button) and playdate.buttonJustPressed(button) then hasPressed = true end
 	end
-	if not hasPressed or isBusy then return end
+
+	local changed = false
+	if Tutorial.isLastStep() then
+		local demoIndex = (playdate.getCurrentTimeMilliseconds() - stepStart) // DEMO_TIME % #demo + 1
+		local watching = isWatching()
+		if demoIndex ~= lastDemoIndex or watching ~= lastWatching then
+			lastDemoIndex = demoIndex
+			lastWatching = watching
+			changed = true
+		end
+	end
+
+	if not hasPressed or isBusy then return changed end
 
 	local now = playdate.getCurrentTimeMilliseconds()
 	settledAt = settledAt or now
 	if now - settledAt >= (steps[currentStep].pause or 0) then
 		goToStep(currentStep + 1)
+		return true
 	end
+	return changed
 end
 
 -- Goes where the usual button prompts would be

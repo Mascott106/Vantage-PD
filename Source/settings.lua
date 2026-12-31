@@ -138,49 +138,63 @@ end
 
 local function changeSelected(step)
 	local row = rows[selectedRow]
-	if not row.values then return end
+	if not row.values then return false end
 	local index = valueIndex(row, values[row.key])
 	values[row.key] = row.values[(index - 1 + step) % #row.values + 1]
 	applyDisplay()
 	if Settings.onChange then
 		Settings.onChange(row.key)
 	end
+	return true
 end
 
+-- Returns true if the menu state changed and needs a redraw
 function Settings.update()
 	if showingCredits then
 		if playdate.buttonJustPressed(playdate.kButtonB) then
 			showingCredits = false
+			return true
 		elseif playdate.buttonJustPressed(playdate.kButtonUp) then
+			local before = creditsScroll
 			creditsScroll = math.max(creditsScroll - 1, 0)
+			return creditsScroll ~= before
 		elseif playdate.buttonJustPressed(playdate.kButtonDown) then
+			local before = creditsScroll
 			creditsScroll = math.min(creditsScroll + 1, MAX_CREDITS_SCROLL)
+			return creditsScroll ~= before
 		end
-		return
+		return false
 	end
 
+	local changed = false
 	if playdate.buttonJustPressed(playdate.kButtonB) then
 		close()
+		changed = true
 	elseif playdate.buttonJustPressed(playdate.kButtonA) and rows[selectedRow].key == "replayTutorial" then
 		close()
 		if Settings.onReplayTutorial then
 			Settings.onReplayTutorial()
 		end
+		changed = true
 	elseif playdate.buttonJustPressed(playdate.kButtonA) and rows[selectedRow].key == "credits" then
 		showingCredits = true
 		creditsScroll = 0
+		changed = true
 	elseif playdate.buttonJustPressed(playdate.kButtonUp) then
 		selectedRow = (selectedRow - 2) % #rows + 1
+		changed = true
 	elseif playdate.buttonJustPressed(playdate.kButtonDown) then
 		selectedRow = selectedRow % #rows + 1
+		changed = true
 	elseif playdate.buttonJustPressed(playdate.kButtonLeft) then
-		changeSelected(-1)
+		changed = changeSelected(-1)
 	elseif playdate.buttonJustPressed(playdate.kButtonRight) or playdate.buttonJustPressed(playdate.kButtonA) then
-		changeSelected(1)
+		changed = changeSelected(1)
 	end
 
 	-- Keep the selected row on screen
 	rowScroll = math.max(math.min(rowScroll, selectedRow - 1), selectedRow - ROWS_VISIBLE)
+	return changed
 end
 
 -- Little arrows on the right when there's more to see. Each y is the middle of the arrow

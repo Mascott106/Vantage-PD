@@ -101,6 +101,14 @@ local rollStart = nil
 local motions = {} -- how each die is moving, left one first. The 3D d100 has two for each row
 local tilts = {} -- how each die sits, in the same order, so they don't all look the same
 
+-- Only redraw when something changes or is animating, so the Memory LCD saves battery while idle
+local needsRedraw = true
+local wasAnimating = false
+
+local function markDirty()
+	needsRedraw = true
+end
+
 -- How far the back of the coin peeks out, so it has some thickness
 local COIN_EDGE_X, COIN_EDGE_Y = 4, 2
 
@@ -222,6 +230,16 @@ local function isRolling(rolls)
 	local elapsed = playdate.getCurrentTimeMilliseconds() - rollStart
 	for _, motion in ipairs(rolls) do
 		if elapsed < motion.time then return true end
+	end
+	return false
+end
+
+-- Includes the brief landing thud and settle after the dice stop tumbling
+local function hasActiveMotion()
+	if not rollStart then return false end
+	local elapsed = playdate.getCurrentTimeMilliseconds() - rollStart
+	for _, motion in ipairs(motions) do
+		if elapsed < motion.time + THUD_TIME + SETTLE_TIME then return true end
 	end
 	return false
 end
@@ -391,9 +409,14 @@ local function setupSettings()
 		startTutorial()
 	end
 
-	playdate.getSystemMenu():addMenuItem("settings", Settings.open)
+	playdate.getSystemMenu():addMenuItem("settings", function()
+		Settings.open()
+		needsRedraw = true
+	end)
 	playdate.gameWillTerminate = saveSettings
 	playdate.deviceWillSleep = saveSettings
+	playdate.gameWillResume = markDirty
+	playdate.deviceDidUnlock = markDirty
 end
 
 local function loadGame()
@@ -426,8 +449,10 @@ local function updateGame()
 	if currentDice.name ~= "Coin" then
 		if justPressed(playdate.kButtonUp) then
 			setAdvantageMode(advantageMode ~= "advantage" and "advantage" or nil)
+			needsRedraw = true
 		elseif justPressed(playdate.kButtonDown) then
 			setAdvantageMode(advantageMode ~= "disadvantage" and "disadvantage" or nil)
+			needsRedraw = true
 		end
 	else
 		advantageMode = nil
@@ -459,17 +484,22 @@ local function updateGame()
 			motions[1].time = Welcome.roll(uptime)
 			tilts[1] = Polyhedra.makeTilt("d20") -- it always stops level
 		end
+		needsRedraw = true
 	end
 
 	-- Handle D-pad navigation (left/right)
 	if justPressed(playdate.kButtonRight) then
 		selectDie(currentDiceIndex + 1, 1)
+		needsRedraw = true
 	end
 	if justPressed(playdate.kButtonLeft) then
 		selectDie(currentDiceIndex - 1, -1)
+		needsRedraw = true
 	end
 
-	Tutorial.update(isRolling(motions) or getSlide() ~= slideTo or getSwitchShift() ~= 0)
+	if Tutorial.update(isRolling(motions) or getSlide() ~= slideTo or getSwitchShift() ~= 0) then
+		needsRedraw = true
+	end
 end
 
 local STILL <const> = {0, 0, 1} -- any axis works when it isn't spinning
@@ -678,19 +708,39 @@ local function drawGame()
 	gfx.drawText(CHANGE_PROMPT, (SCREEN_WIDTH - changeTextWidth) / 2, SCREEN_HEIGHT - 35)
 end
 
+local function isAnimating()
+	return Intro.isActive() or Welcome.isActive() or hasActiveMotion() or getSlide() ~= slideTo or getSwitchShift() ~= 0
+end
+
 -- Initialize the game
 loadGame()
 
 -- Main update function
 function playdate.update()
 	if Settings.isOpen() then
-		Settings.update()
-		Settings.draw(fontUI)
+		if Settings.update() then
+			needsRedraw = true
+		end
+		if Settings.isOpen() then
+			if needsRedraw then
+				Settings.draw(fontUI)
+				needsRedraw = false
+			end
+			return
+		end
+		-- Settings just closed: redraw the game right away without re-handling this frame's button press
+		needsRedraw = true
 	else
 		updateGame()
+	end
+
+	local animating = isAnimating()
+	if needsRedraw or animating or wasAnimating then
 		local demo = Tutorial.getDemo()
 		Settings.previewDarkMode(demo ~= nil and demo.dark)
 		drawGame()
 		Intro.draw()
+		needsRedraw = false
 	end
+	wasAnimating = animating
 end
