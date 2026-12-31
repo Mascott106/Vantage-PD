@@ -12,6 +12,12 @@ local tickSynth = makeSynth(0.002, 0.025, 0.01)
 local blipFirst = makeSynth(0.003, 0.05, 0.025)
 local blipSecond = makeSynth(0.003, 0.055, 0.025)
 
+-- Dedicated voices for d20 critical chimes so scheduled notes never cut each other off
+local critVoices = {}
+for i = 1, 4 do
+	critVoices[i] = makeSynth(0.003, 0.14, 0.08)
+end
+
 NavSound = {}
 
 function NavSound.setEnabled(isEnabled)
@@ -50,4 +56,18 @@ end
 function NavSound.back()
 	if not enabled then return end
 	blipFirst:playNote(392, 0.18, 0.04)
+end
+
+-- Roll feedback for d20 natural 20 / natural 1 (always plays alongside roll sounds)
+function NavSound.critical(kind)
+	local now = snd.getCurrentTime()
+	if kind == "success" then
+		critVoices[1]:playNote(523, 0.22, 0.045, now)
+		critVoices[2]:playNote(659, 0.22, 0.045, now + 0.055)
+		critVoices[3]:playNote(784, 0.22, 0.045, now + 0.11)
+		critVoices[4]:playNote(1047, 0.24, 0.12, now + 0.165)
+	elseif kind == "fail" then
+		critVoices[1]:playNote(370, 0.22, 0.085, now)
+		critVoices[2]:playNote(311, 0.22, 0.15, now + 0.095)
+	end
 end

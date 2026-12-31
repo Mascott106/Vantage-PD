@@ -60,6 +60,8 @@ local SHAKE_MIN, SHAKE_MAX = 2, 4
 local THUD_TIME = 50 -- ms with a 3px outline after landing, 2 or 3 frames
 local SETTLE_TIME = 40 -- ms at 2px after that, 2 frames
 local FLICKER_TIME = 40 -- ms between numbers while a 2D die rolls
+local CRIT_SUCCESS_TIME <const> = 520 -- ms for the nat 20 sparkle burst
+local CRIT_FAIL_TIME <const> = 380 -- ms for the nat 1 shudder
 
 -- How long the second die (or d100 row) takes to slide out from behind the first, or back in
 local SLIDE_TIME = 180 -- ms
@@ -101,6 +103,35 @@ local rollHistory = {}
 local rollStart = nil
 local motions = {} -- how each die is moving, left one first. The 3D d100 has two for each row
 local tilts = {} -- how each die sits, in the same order, so they don't all look the same
+
+-- Critical feedback for d20 natural 20 / natural 1 once all dice in the roll land
+local pendingCrit = nil -- "success", "fail", or nil
+local critType = nil
+local critStart = nil
+
+local function clearCrit()
+	pendingCrit = nil
+	critType = nil
+	critStart = nil
+end
+
+local function hasActiveCrit()
+	if not critType or not critStart then return false end
+	local duration = critType == "success" and CRIT_SUCCESS_TIME or CRIT_FAIL_TIME
+	return playdate.getCurrentTimeMilliseconds() - critStart < duration
+end
+
+local function getCritProgress()
+	if not critType or not critStart then return nil end
+	local duration = critType == "success" and CRIT_SUCCESS_TIME or CRIT_FAIL_TIME
+	local progress = (playdate.getCurrentTimeMilliseconds() - critStart) / duration
+	if progress >= 1 then
+		critType = nil
+		critStart = nil
+		return nil
+	end
+	return progress
+end
 
 -- Only redraw when something changes or is animating, so the Memory LCD saves battery while idle
 local needsRedraw = true
@@ -267,6 +298,7 @@ local function getPairNumbers()
 end
 
 local function setAdvantageMode(mode)
+	clearCrit()
 	-- The front die keeps the number it was showing
 	currentNumber, leavingNumber = getPairNumbers()
 	if mode then
@@ -314,6 +346,7 @@ local function selectDie(index, direction)
 	currentDice = diceTypes[currentDiceIndex]
 	rollStart = nil
 	motions = {}
+	clearCrit()
 	tilts = newTilts()
 	currentNumber = 0
 	advantageNumber = 0
@@ -401,6 +434,7 @@ local function setupSettings()
 			-- 2D and 3D roll differently, so land anything still moving
 			rollStart = nil
 			motions = {}
+			clearCrit()
 			bottomRowWon = false -- 2D puts the winner first, so keep it first in 3D too
 		end
 	end
@@ -411,6 +445,7 @@ local function setupSettings()
 	end
 
 	playdate.getSystemMenu():addMenuItem("settings", function()
+		clearCrit()
 		Settings.open()
 		needsRedraw = true
 	end)
@@ -481,12 +516,30 @@ local function updateGame()
 		end
 		-- Play sound
 		playDiceSound()
+		clearCrit()
+		if currentDice.name == "d20" then
+			local result = getPairNumbers()
+			if result == 20 then
+				pendingCrit = "success"
+			elseif result == 1 then
+				pendingCrit = "fail"
+			end
+		end
 		startRoll(uptime)
 		if Welcome.isActive() then
 			-- The spinning d20 is the one rolling, so land when it stops
 			motions[1].time = Welcome.roll(uptime)
 			tilts[1] = Polyhedra.makeTilt("d20") -- it always stops level
 		end
+		needsRedraw = true
+	end
+
+	-- Fire critical feedback once all dice in the roll have landed
+	if pendingCrit and not isRolling(motions) then
+		critType = pendingCrit
+		critStart = playdate.getCurrentTimeMilliseconds()
+		pendingCrit = nil
+		NavSound.critical(critType)
 		needsRedraw = true
 	end
 
@@ -631,9 +684,65 @@ local function drawD100Row(x, y, slide, number, tensMotion, onesMotion, tensTilt
 	end
 end
 
+-- Drawn behind the dice so the dice's white fills cleanly mask any inner overlap
+local function drawCritEffect(x, y, baseRadius, kind, progress)
+	gfx.setColor(gfx.kColorBlack)
+	if kind == "success" then
+		local eased = 1 - (1 - progress) ^ 2
+		-- 8 radial rays angled away from the top die name and bottom prompts
+		local inner = baseRadius - 2 + 18 * progress ^ 1.5
+		local outer = baseRadius + 3 + 13 * eased
+		if outer > inner then
+			gfx.setLineWidth(progress < 0.35 and 2 or 1)
+			for i = 0, 7 do
+				local angle = (i + 0.5) * math.pi / 4
+				local c, s = math.cos(angle), math.sin(angle)
+				gfx.drawLine(
+					math.floor(x + inner * c + 0.5), math.floor(y + inner * s + 0.5),
+					math.floor(x + outer * c + 0.5), math.floor(y + outer * s + 0.5)
+				)
+			end
+			gfx.setLineWidth(1)
+		end
+		-- 4 twinkling 4-point sparkles between the rays
+		if progress > 0.12 and progress < 0.92 then
+			local t = (progress - 0.12) / 0.8
+			local size = math.floor(4 * math.sin(math.pi * t) + 0.5)
+			if size >= 1 then
+				local dist = baseRadius + 10 + 5 * t
+				for i = 0, 3 do
+					local angle = (i + 0.5) * math.pi / 2
+					local sx = math.floor(x + dist * math.cos(angle) + 0.5)
+					local sy = math.floor(y + dist * math.sin(angle) + 0.5)
+					gfx.drawLine(sx - size, sy, sx + size, sy)
+					gfx.drawLine(sx, sy - size, sx, sy + size)
+				end
+			end
+		end
+	elseif kind == "fail" then
+		-- Comic tremor arcs flanking the shuddering die (Playdate drawArc: 0=top, clockwise)
+		local decay = 1 - progress
+		local span = math.floor(18 * decay + 0.5)
+		if span >= 3 then
+			local r1 = baseRadius + 7
+			local r2 = baseRadius + 12
+			gfx.drawArc(x, y, r1, 270 - span, 270 + span)
+			gfx.drawArc(x, y, r1, 90 - span, 90 + span)
+			if progress < 0.65 then
+				local outerSpan = math.floor(12 * (1 - progress / 0.65) + 0.5)
+				if outerSpan >= 3 then
+					gfx.drawArc(x, y, r2, 270 - outerSpan, 270 + outerSpan)
+					gfx.drawArc(x, y, r2, 90 - outerSpan, 90 + outerSpan)
+				end
+			end
+		end
+	end
+end
+
 -- Draws a die, or two if the second one is out at all. The first one is the one that counts.
 -- The second is drawn first so it slides out from behind
-local function drawDice(dice, x, slide, first, second, rolls, sitting, firstBelow)
+local function drawDice(dice, x, slide, first, second, rolls, sitting, firstBelow, critDx, critDy)
+	critDx, critDy = critDx or 0, critDy or 0
 	if dice.name == "Coin" then
 		drawFlippingCoin(rolls[1], x, DICE_Y, first)
 		return
@@ -647,7 +756,7 @@ local function drawDice(dice, x, slide, first, second, rolls, sitting, firstBelo
 		if slide > 0 then
 			drawFlatDie(dice, rolls[2], x + offset, DICE_Y, second, secondLost)
 		end
-		drawFlatDie(dice, rolls[1], x - offset, DICE_Y, first)
+		drawFlatDie(dice, rolls[1], x - offset + critDx, DICE_Y + critDy, first)
 		return
 	end
 
@@ -669,7 +778,7 @@ local function drawDice(dice, x, slide, first, second, rolls, sitting, firstBelo
 	if slide > 0 then
 		drawDie(dice.name, rolls[2], sitting[2], x + offset, DICE_Y, radius, font, second > 0 and tostring(second) or "", secondLost)
 	end
-	drawDie(dice.name, rolls[1], sitting[1], x - offset, DICE_Y, radius, font, first > 0 and tostring(first) or "")
+	drawDie(dice.name, rolls[1], sitting[1], x - offset + critDx, DICE_Y + critDy, radius, font, first > 0 and tostring(first) or "")
 end
 
 local function drawGame()
@@ -700,7 +809,22 @@ local function drawGame()
 		drawDice(leavingDice.dice, x, leavingDice.slide, leavingDice.left, leavingDice.right, {}, leavingDice.tilts, leavingDice.bottomRowWon)
 	end
 	local left, right = getPairNumbers()
-	drawDice(currentDice, SCREEN_WIDTH / 2 + shift, getSlide(), left, right, motions, tilts, bottomRowWon)
+	local slide = getSlide()
+	local critProgress = getCritProgress()
+	local critDx, critDy = 0, 0
+	if critProgress then
+		local is3D = Settings.get("dice3D")
+		local spacing = is3D and PAIR_SPACING or FlatDice.getSpacing(currentDice.name)
+		local offset = math.floor(spacing / 2 * slide + 0.5)
+		local baseRadius = is3D and Polyhedra.RADIUS[currentDice.name] or 50
+		if critType == "fail" then
+			local decay = 1 - critProgress
+			critDx = math.floor(5 * math.sin(6 * math.pi * critProgress) * decay + 0.5)
+			critDy = math.floor(2 * math.sin(math.pi * critProgress) + 0.5)
+		end
+		drawCritEffect(SCREEN_WIDTH / 2 + shift - offset, DICE_Y, baseRadius, critType, critProgress)
+	end
+	drawDice(currentDice, SCREEN_WIDTH / 2 + shift, slide, left, right, motions, tilts, bottomRowWon, critDx, critDy)
 
 	if Tutorial.isActive() then
 		Tutorial.draw(fontUI)
@@ -714,7 +838,7 @@ local function drawGame()
 end
 
 local function isAnimating()
-	return Intro.isActive() or Welcome.isActive() or hasActiveMotion() or getSlide() ~= slideTo or getSwitchShift() ~= 0
+	return Intro.isActive() or Welcome.isActive() or hasActiveMotion() or hasActiveCrit() or getSlide() ~= slideTo or getSwitchShift() ~= 0
 end
 
 -- Initialize the game
