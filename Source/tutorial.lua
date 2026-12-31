@@ -9,7 +9,7 @@ local RESULT_TIME <const> = 800 -- ms to look at a roll before moving on
 -- buttons, lets the dice finish moving, then goes to the next one.
 -- The last step ends the tutorial, and its roll is a real one
 local steps <const> = {
-	{lines = {"Welcome to Vantage", "Press A to Roll"}, buttons = {playdate.kButtonA}, pause = RESULT_TIME},
+	{lines = {"Welcome to Vantage PD", "Press A to Roll"}, buttons = {playdate.kButtonA}, pause = RESULT_TIME},
 	{lines = {"Press Up for Advantage"}, buttons = {playdate.kButtonUp}},
 	{lines = {"Press A to Roll", "Higher Value Counts"}, buttons = {playdate.kButtonA}, pause = RESULT_TIME},
 	{lines = {"Press Down for Disadvantage"}, buttons = {playdate.kButtonDown}},
@@ -133,8 +133,9 @@ function Tutorial.draw(font)
 		gfx.drawTextAligned(lines[1], 200, 192, kTextAlignment.center)
 		return
 	end
-	gfx.drawTextAligned(lines[1], 200, 180, kTextAlignment.center)
+	-- A bit further apart than the usual prompts, so the g in Vantage stays clear of the line below
+	gfx.drawTextAligned(lines[1], 200, 177, kTextAlignment.center)
 	if not isWatching() then -- don't ask for a roll until it'll do something
-		gfx.drawTextAligned(lines[2], 200, 205, kTextAlignment.center)
+		gfx.drawTextAligned(lines[2], 200, 209, kTextAlignment.center)
 	end
 end
