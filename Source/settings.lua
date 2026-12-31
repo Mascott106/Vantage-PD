@@ -1,4 +1,5 @@
 import "CoreLibs/graphics"
+import "navsound"
 
 local gfx <const> = playdate.graphics
 
@@ -18,6 +19,7 @@ local values = {
 	darkMode = false,
 	dice3D = true,
 	varyPitch = true,
+	navSounds = true,
 	rememberDie = true,
 	rollHistory = 0,
 }
@@ -27,6 +29,7 @@ local rows = {
 	{key = "dice3D", label = "Dice", values = {true, false}, names = {"3D", "2D"}},
 	{key = "rollHistory", label = "Roll history", values = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9}, names = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"}},
 	{key = "varyPitch", label = "Vary pitch", values = {false, true}, names = {"Off", "On"}},
+	{key = "navSounds", label = "Navigation sounds", values = {false, true}, names = {"Off", "On"}},
 	{key = "rememberDie", label = "Remember die", values = {false, true}, names = {"Off", "On"}},
 	-- These have no values, so A opens them instead
 	{key = "replayTutorial", label = "Replay tutorial", hint = "A: Start    B: Done"},
@@ -122,6 +125,7 @@ function Settings.load()
 		-- Saves from before the tutorial don't have this, and those players know their way around
 		tutorialDone = saved.tutorialDone ~= false
 	end
+	NavSound.setEnabled(values.navSounds)
 	applyDisplay()
 end
 
@@ -147,9 +151,13 @@ local function changeSelected(step)
 	if not row.values then return false end
 	local index = valueIndex(row, values[row.key])
 	values[row.key] = row.values[(index - 1 + step) % #row.values + 1]
+	NavSound.setEnabled(values.navSounds)
 	applyDisplay()
 	if Settings.onChange then
 		Settings.onChange(row.key)
+	end
+	if row.key ~= "varyPitch" then -- varyPitch previews the dice roll sound instead
+		NavSound.confirm()
 	end
 	return true
 end
@@ -159,15 +167,24 @@ function Settings.update()
 	if showingCredits then
 		if playdate.buttonJustPressed(playdate.kButtonB) then
 			showingCredits = false
+			NavSound.back()
 			return true
 		elseif playdate.buttonJustPressed(playdate.kButtonUp) then
 			local before = creditsScroll
 			creditsScroll = math.max(creditsScroll - 1, 0)
-			return creditsScroll ~= before
+			if creditsScroll ~= before then
+				NavSound.move()
+				return true
+			end
+			return false
 		elseif playdate.buttonJustPressed(playdate.kButtonDown) then
 			local before = creditsScroll
 			creditsScroll = math.min(creditsScroll + 1, MAX_CREDITS_SCROLL)
-			return creditsScroll ~= before
+			if creditsScroll ~= before then
+				NavSound.move()
+				return true
+			end
+			return false
 		end
 		return false
 	end
@@ -175,9 +192,11 @@ function Settings.update()
 	local changed = false
 	if playdate.buttonJustPressed(playdate.kButtonB) then
 		close()
+		NavSound.back()
 		changed = true
 	elseif playdate.buttonJustPressed(playdate.kButtonA) and rows[selectedRow].key == "replayTutorial" then
 		close()
+		NavSound.confirm()
 		if Settings.onReplayTutorial then
 			Settings.onReplayTutorial()
 		end
@@ -185,12 +204,15 @@ function Settings.update()
 	elseif playdate.buttonJustPressed(playdate.kButtonA) and rows[selectedRow].key == "credits" then
 		showingCredits = true
 		creditsScroll = 0
+		NavSound.confirm()
 		changed = true
 	elseif playdate.buttonJustPressed(playdate.kButtonUp) then
 		selectedRow = (selectedRow - 2) % #rows + 1
+		NavSound.move()
 		changed = true
 	elseif playdate.buttonJustPressed(playdate.kButtonDown) then
 		selectedRow = selectedRow % #rows + 1
+		NavSound.move()
 		changed = true
 	elseif playdate.buttonJustPressed(playdate.kButtonLeft) then
 		changed = changeSelected(-1)

@@ -2,6 +2,7 @@ import "CoreLibs/graphics"
 import "polyhedra"
 import "flatdice"
 import "settings"
+import "navsound"
 import "intro"
 import "tutorial"
 
@@ -449,9 +450,11 @@ local function updateGame()
 	if currentDice.name ~= "Coin" then
 		if justPressed(playdate.kButtonUp) then
 			setAdvantageMode(advantageMode ~= "advantage" and "advantage" or nil)
+			NavSound.advantage(advantageMode)
 			needsRedraw = true
 		elseif justPressed(playdate.kButtonDown) then
 			setAdvantageMode(advantageMode ~= "disadvantage" and "disadvantage" or nil)
+			NavSound.advantage(advantageMode)
 			needsRedraw = true
 		end
 	else
@@ -490,10 +493,12 @@ local function updateGame()
 	-- Handle D-pad navigation (left/right)
 	if justPressed(playdate.kButtonRight) then
 		selectDie(currentDiceIndex + 1, 1)
+		NavSound.move()
 		needsRedraw = true
 	end
 	if justPressed(playdate.kButtonLeft) then
 		selectDie(currentDiceIndex - 1, -1)
+		NavSound.move()
 		needsRedraw = true
 	end
 
