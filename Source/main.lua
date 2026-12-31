@@ -47,9 +47,13 @@ local currentDice = diceTypes[currentDiceIndex]
 local MIN_DEVIATION = 0.7 -- Minimum playback rate (increased variation)
 local MAX_DEVIATION = 1.3 -- Maximum playback rate (increased variation)
 
--- Sound file paths
+-- Sound file paths and multi-dice layering
 local ROLL_SOUND_PATH = "sound/roll_adpcm.wav"
 local FLIP_SOUND_PATH = "sound/flip_adpcm.wav"
+local MAX_ROLL_VOICES <const> = 4 -- up to four d10s on a 3D d100 with advantage/disadvantage
+local SOUND_STAGGER_MIN <const>, SOUND_STAGGER_MAX <const> = 0.035, 0.07 -- seconds between layered dice sounds
+local rollSounds = {}
+local flipSound = nil
 
 -- Roll animation: a hop, a rattle and a tumble, then a bold outline when it lands.
 -- Every die picks its own values from these ranges on every roll
@@ -171,16 +175,46 @@ local function drawCoin(x, y, width, size)
 	gfx.drawEllipseInRect(left, top, width, size)
 end
 
--- Plays the roll or flip sound using the player's settings
+local function randomBetween(low, high)
+	return low + math.random() * (high - low)
+end
+
+-- How many dice it takes to make one result
+local function getDicePerResult()
+	return currentDice.name == "d100" and Settings.get("dice3D") and 2 or 1
+end
+
+local function randomPitch()
+	if not Settings.get("varyPitch") then return 1 end
+	return randomBetween(MIN_DEVIATION, MAX_DEVIATION)
+end
+
+-- Plays one roll sound per physical die (or a single coin flip), staggered slightly
+-- with individual pitch variation so layered dice sound natural without clipping
 local function playDiceSound()
-	local rate = 1
-	if Settings.get("varyPitch") then
-		rate = MIN_DEVIATION + (math.random() * (MAX_DEVIATION - MIN_DEVIATION))
+	if currentDice.name == "Coin" then
+		if flipSound then
+			flipSound:setRate(randomPitch())
+			flipSound:play()
+		end
+		return
 	end
-	local diceSound = currentDice.name == "Coin" and flipSound or rollSound
-	if diceSound then
-		diceSound:setRate(rate)
-		diceSound:play()
+
+	if #rollSounds == 0 then return end
+	local count = math.min(#rollSounds, getDicePerResult() * (advantageMode and 2 or 1))
+	local volume = 1 / (count ^ 0.35) -- 1.0 for 1 die, ~0.78 for 2, ~0.62 for 4
+	local now = playdate.sound.getCurrentTime()
+	local delay = 0
+
+	for i = 1, #rollSounds do
+		local player = rollSounds[i]
+		player:stop()
+		if i <= count then
+			if i > 1 then
+				delay = delay + randomBetween(SOUND_STAGGER_MIN, SOUND_STAGGER_MAX)
+			end
+			player:playAt(now + delay, volume, volume, randomPitch())
+		end
 	end
 end
 
@@ -204,10 +238,6 @@ local function recordRoll()
 	rollHistory[MAX_HISTORY + 2] = nil -- one spare to show while the newest is still rolling
 end
 
-local function randomBetween(low, high)
-	return low + math.random() * (high - low)
-end
-
 local function newMotion()
 	local isQuick = currentDice.name == "Coin" or not Settings.get("dice3D")
 	return {
@@ -221,11 +251,6 @@ local function newMotion()
 		number = math.random(1, currentDice.sides), -- what a 2D die is flickering through
 		step = 0,
 	}
-end
-
--- How many dice it takes to make one result
-local function getDicePerResult()
-	return currentDice.name == "d100" and Settings.get("dice3D") and 2 or 1
 end
 
 local function newTilt()
@@ -521,10 +546,15 @@ local function loadGame()
 	math.randomseed(playdate.getSecondsSinceEpoch()) -- seed for math.random
 	setupSettings()
 
-	-- Load sounds
-	rollSound = playdate.sound.sampleplayer.new(ROLL_SOUND_PATH)
+	-- Load sounds (one shared sample with four players so layered dice share memory)
+	local rollSample = playdate.sound.sample.new(ROLL_SOUND_PATH)
+	if rollSample then
+		for i = 1, MAX_ROLL_VOICES do
+			rollSounds[i] = playdate.sound.sampleplayer.new(rollSample)
+		end
+	end
 	flipSound = playdate.sound.sampleplayer.new(FLIP_SOUND_PATH)
-	if not rollSound or not flipSound then
+	if #rollSounds == 0 or not flipSound then
 		print("Error: Failed to load sound files.")
 	end
 
