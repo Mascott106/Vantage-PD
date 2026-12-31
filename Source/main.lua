@@ -571,6 +571,16 @@ local function updateGame()
 		currentNumber = (math.random(1, currentDice.sides) + math.floor(uptime / 1000)) % currentDice.sides + 1
 		if advantageMode then
 			advantageNumber = (math.random(1, currentDice.sides) + math.floor(uptime / 500)) % currentDice.sides + 1
+			if Tutorial.isActive() and currentDice.name == "d20" then
+				-- Guarantee a crit and keep the pair distinct during the tutorial
+				if advantageMode == "advantage" then
+					currentNumber = 20
+					advantageNumber = math.random(1, 19)
+				elseif advantageMode == "disadvantage" then
+					currentNumber = 1
+					advantageNumber = math.random(2, 20)
+				end
+			end
 			-- The rows stay in the order they were rolled
 			bottomRowWon = getDicePerResult() == 2 and getPairNumbers() ~= currentNumber
 		else
