@@ -1,6 +1,8 @@
 import "CoreLibs/graphics"
 
 local gfx <const> = playdate.graphics
+local cos <const>, sin <const>, rad <const> = math.cos, math.sin, math.rad
+local unpack <const> = table.unpack
 
 -- The 3D dice. Each one is a list of corners plus the direction each side faces,
 -- and the sides and edges get worked out from those when the app loads.
@@ -192,14 +194,22 @@ local WOBBLE <const> = {
 }
 
 -- Turns by yaw, then pitch, then roll. Gives back the three rows of the matrix
-local function getTurn(tilt)
-	local yaw, pitch, roll = math.rad(tilt.yaw), math.rad(tilt.pitch), math.rad(tilt.roll)
-	local cy, sy = math.cos(yaw), math.sin(yaw)
-	local cp, sp = math.cos(pitch), math.sin(pitch)
-	local cr, sr = math.cos(roll), math.sin(roll)
+local function computeTurn(tilt)
+	local yaw, pitch, roll = rad(tilt.yaw), rad(tilt.pitch), rad(tilt.roll)
+	local cy, sy = cos(yaw), sin(yaw)
+	local cp, sp = cos(pitch), sin(pitch)
+	local cr, sr = cos(roll), sin(roll)
 	return cr * cy - sr * sp * sy, -sr * cp, cr * sy + sr * sp * cy,
 		sr * cy + cr * sp * sy, cr * cp, sr * sy - cr * sp * cy,
 		-cp * sy, sp, cp * cy
+end
+
+local function getTurn(tilt)
+	local turn = tilt.turn
+	if turn then
+		return turn[1], turn[2], turn[3], turn[4], turn[5], turn[6], turn[7], turn[8], turn[9]
+	end
+	return computeTurn(tilt)
 end
 
 -- How a die sits once it lands, compared to its usual resting angle
@@ -207,7 +217,8 @@ function Polyhedra.makeTilt(name, yaw, pitch, roll)
 	local tilt = {yaw = yaw or 0, pitch = pitch or 0, roll = roll or 0}
 
 	-- Leaning puts it off to one side, so find what it takes to center it
-	local xx, xy, xz, yx, yy, yz = getTurn(tilt)
+	local xx, xy, xz, yx, yy, yz, zx, zy, zz = computeTurn(tilt)
+	tilt.turn = {xx, xy, xz, yx, yy, yz, zx, zy, zz}
 	local left, right, top, bottom = 1, -1, 1, -1
 	for _, corner in ipairs(solids[name].corners) do
 		local x = xx * corner[1] + xy * corner[2] + xz * corner[3]
@@ -233,9 +244,11 @@ local xs, ys, facing, outline, blended = {}, {}, {}, {}, {}
 
 -- Partway between two tilts. Only good until the next call
 function Polyhedra.blendTilts(from, to, amount)
-	for key, value in pairs(to) do
-		blended[key] = from[key] + (value - from[key]) * amount
-	end
+	blended.yaw = from.yaw + (to.yaw - from.yaw) * amount
+	blended.pitch = from.pitch + (to.pitch - from.pitch) * amount
+	blended.roll = from.roll + (to.roll - from.roll) * amount
+	blended.x = from.x + (to.x - from.x) * amount
+	blended.y = from.y + (to.y - from.y) * amount
 	return blended
 end
 
@@ -251,12 +264,12 @@ function Polyhedra.draw(name, x, y, radius, tilt, angle, axis, lineWidth)
 	local labelX = x + radius * (xx * label[1] + xy * label[2] + xz * label[3])
 	local labelY = y + radius * (yx * label[1] + yy * label[2] + yz * label[3])
 	if angle ~= 0 then
-		local cos, sin = math.cos(angle), math.sin(angle)
+		local c, s = cos(angle), sin(angle)
 		local ax, ay, az = axis[1], axis[2], axis[3]
-		local rest = 1 - cos
-		local axx, axy, axz = cos + ax * ax * rest, ax * ay * rest - az * sin, ax * az * rest + ay * sin
-		local ayx, ayy, ayz = ay * ax * rest + az * sin, cos + ay * ay * rest, ay * az * rest - ax * sin
-		local azx, azy, azz = az * ax * rest - ay * sin, az * ay * rest + ax * sin, cos + az * az * rest
+		local rest = 1 - c
+		local axx, axy, axz = c + ax * ax * rest, ax * ay * rest - az * s, ax * az * rest + ay * s
+		local ayx, ayy, ayz = ay * ax * rest + az * s, c + ay * ay * rest, ay * az * rest - ax * s
+		local azx, azy, azz = az * ax * rest - ay * s, az * ay * rest + ax * s, c + az * az * rest
 		xx, xy, xz = xx * axx + xy * ayx + xz * azx, xx * axy + xy * ayy + xz * azy, xx * axz + xy * ayz + xz * azz
 		yx, yy, yz = yx * axx + yy * ayx + yz * azx, yx * axy + yy * ayy + yz * azy, yx * axz + yy * ayz + yz * azz
 		zx, zy, zz = zx * axx + zy * ayx + zz * azx, zx * axy + zy * ayy + zz * azy, zx * axz + zy * ayz + zz * azz
@@ -277,7 +290,7 @@ function Polyhedra.draw(name, x, y, radius, tilt, angle, axis, lineWidth)
 			for j, corner in ipairs(side) do
 				outline[j * 2 - 1], outline[j * 2] = xs[corner], ys[corner]
 			end
-			gfx.fillPolygon(table.unpack(outline, 1, #side * 2))
+			gfx.fillPolygon(unpack(outline, 1, #side * 2))
 		end
 	end
 

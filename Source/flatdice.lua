@@ -1,6 +1,7 @@
 import "CoreLibs/graphics"
 
 local gfx <const> = playdate.graphics
+local unpack <const> = table.unpack
 
 -- The 2D dice. They're picked to look distinct on a small screen, not to be accurate
 local RADIUS <const> = 50
@@ -24,7 +25,7 @@ local shapes <const> = {
 	d10 = makeShape(5, -90, 110),
 	d12 = makeShape(6, 0, 110),
 	d20 = makeShape(10, 0, 110),
-	d100 = makeShape(50, 0, 110),
+	d100 = {circle = true, spacing = 110, labelDrop = 0},
 }
 
 FlatDice = {}
@@ -39,16 +40,27 @@ local points <const> = {} -- reused for every die
 -- Draws a die and returns where the middle of its number goes
 function FlatDice.draw(name, x, y, lineWidth)
 	local shape = shapes[name]
+	if shape.circle then
+		-- Fill it in first so it covers whatever's behind it
+		gfx.setColor(gfx.getBackgroundColor())
+		gfx.fillCircleAtPoint(x, y, RADIUS)
+		gfx.setColor(gfx.kColorBlack)
+		gfx.setLineWidth(lineWidth)
+		gfx.drawCircleAtPoint(x, y, RADIUS)
+		gfx.setLineWidth(1)
+		return x, y + shape.labelDrop
+	end
+
 	for i = 1, #shape, 2 do
 		points[i], points[i + 1] = x + shape[i], y + shape[i + 1]
 	end
 
 	-- Fill it in first so it covers whatever's behind it
 	gfx.setColor(gfx.getBackgroundColor())
-	gfx.fillPolygon(table.unpack(points, 1, #shape))
+	gfx.fillPolygon(unpack(points, 1, #shape))
 	gfx.setColor(gfx.kColorBlack)
 	gfx.setLineWidth(lineWidth)
-	gfx.drawPolygon(table.unpack(points, 1, #shape))
+	gfx.drawPolygon(unpack(points, 1, #shape))
 	gfx.setLineWidth(1)
 
 	return x, y + shape.labelDrop
