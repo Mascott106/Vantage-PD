@@ -68,13 +68,19 @@ local function valueIndex(row, value)
 	return nil
 end
 
+local function setDisplayInverted(inverted)
+	if playdate.display.getInverted() ~= inverted then
+		playdate.display.setInverted(inverted)
+	end
+end
+
 local function applyDisplay()
-	playdate.display.setInverted(values.darkMode)
+	setDisplayInverted(values.darkMode)
 end
 
 -- Shows the opposite of the dark mode setting without changing it
 function Settings.previewDarkMode(flipped)
-	playdate.display.setInverted(values.darkMode ~= flipped)
+	setDisplayInverted(values.darkMode ~= (not not flipped))
 end
 
 function Settings.get(key)
