@@ -446,6 +446,8 @@ local function setupSettings()
 
 	tilts = newTilts()
 
+	local darkModeMenuItem, shakeMenuItem
+
 	Settings.onChange = function(key)
 		if key == "varyPitch" then
 			playDiceSound() -- so you can hear what you picked
@@ -456,6 +458,10 @@ local function setupSettings()
 			shakeReadyAt = playdate.getCurrentTimeMilliseconds() + SHAKE_READ_TIME
 			clearCrit()
 			bottomRowWon = false -- 2D puts the winner first, so keep it first in 3D too
+		elseif key == "darkMode" and darkModeMenuItem then
+			darkModeMenuItem:setValue(Settings.get("darkMode"))
+		elseif key == "shakeToRoll" and shakeMenuItem then
+			shakeMenuItem:setValue(Settings.get("shakeToRoll"))
 		end
 	end
 
@@ -464,13 +470,24 @@ local function setupSettings()
 		startTutorial()
 	end
 
-	playdate.getSystemMenu():addMenuItem("settings", function()
+	local menu = playdate.getSystemMenu()
+	menu:addMenuItem("settings", function()
 		if Tutorial.isLastStep() then
 			Tutorial.finish()
 		end
 		clearCrit()
 		Shake.setActive(false)
 		Settings.open()
+		needsRedraw = true
+	end)
+	darkModeMenuItem = menu:addCheckmarkMenuItem("dark mode", Settings.get("darkMode"), function(value)
+		Settings.set("darkMode", value)
+		saveSettings()
+		needsRedraw = true
+	end)
+	shakeMenuItem = menu:addCheckmarkMenuItem("shake to roll", Settings.get("shakeToRoll"), function(value)
+		Settings.set("shakeToRoll", value)
+		saveSettings()
 		needsRedraw = true
 	end)
 	playdate.gameWillPause = function()

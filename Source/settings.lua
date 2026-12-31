@@ -92,6 +92,16 @@ function Settings.get(key)
 	return values[key]
 end
 
+function Settings.set(key, value)
+	if values[key] == value then return end
+	values[key] = value
+	NavSound.setEnabled(values.navSounds)
+	applyDisplay()
+	if Settings.onChange then
+		Settings.onChange(key)
+	end
+end
+
 function Settings.getLastDie()
 	return lastDie
 end
