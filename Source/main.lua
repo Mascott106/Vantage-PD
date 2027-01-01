@@ -46,6 +46,7 @@ local currentDice = diceTypes[currentDiceIndex]
 -- Sound effect deviation values
 local MIN_DEVIATION = 0.7 -- Minimum playback rate (increased variation)
 local MAX_DEVIATION = 1.3 -- Maximum playback rate (increased variation)
+local MIN_VOLUME = 0.82 -- quietest a roll gets when pitch variation is on
 
 -- Sound file paths and multi-dice layering
 local ROLL_SOUND_PATH = "sound/roll_adpcm.wav"
@@ -60,8 +61,11 @@ local flipSound = nil
 local ROLL_TIME_MIN, ROLL_TIME_MAX = 450, 600 -- ms
 local QUICK_TIME_MIN, QUICK_TIME_MAX = 220, 300 -- for coins and 2D dice, since they don't tumble
 local PAIR_GAP_MIN, PAIR_GAP_MAX = 50, 90 -- ms between two dice landing
-local HOP_MIN, HOP_MAX = 3, 5 -- any higher and it bumps into the die name
-local SHAKE_MIN, SHAKE_MAX = 2, 4
+local FOUR_GAP_MIN, FOUR_GAP_MAX = 70, 120 -- a bit more room when four dice are out
+local START_GAP_MIN, START_GAP_MAX = 30, 70 -- ms between dice starting to move
+local MIN_ROLL <const> = 220 -- a late starter still gets this long to tumble
+local HOP_MIN, HOP_MAX = 2, 5 -- any higher than 5 and it bumps into the die name
+local SHAKE_MIN, SHAKE_MAX = 1, 5
 local THUD_TIME = 50 -- ms with a 3px outline after landing, 2 or 3 frames
 local SETTLE_TIME = 40 -- ms at 2px after that, 2 frames
 local FLICKER_TIME = 40 -- ms between numbers while a 2D die rolls
@@ -189,11 +193,19 @@ local function randomPitch()
 	return randomBetween(MIN_DEVIATION, MAX_DEVIATION)
 end
 
+-- Same switch as pitch, so turning that off keeps every roll at full volume
+local function randomVolume(base)
+	if not Settings.get("varyPitch") then return base end
+	return base * randomBetween(MIN_VOLUME, 1)
+end
+
 -- Plays one roll sound per physical die (or a single coin flip), staggered slightly
--- with individual pitch variation so layered dice sound natural without clipping
+-- with individual pitch and volume so layered dice sound natural without clipping
 local function playDiceSound()
 	if currentDice.name == "Coin" then
 		if flipSound then
+			local volume = randomVolume(1)
+			flipSound:setVolume(volume, volume)
 			flipSound:setRate(randomPitch())
 			flipSound:play()
 		end
@@ -213,7 +225,8 @@ local function playDiceSound()
 			if i > 1 then
 				delay = delay + randomBetween(SOUND_STAGGER_MIN, SOUND_STAGGER_MAX)
 			end
-			player:playAt(now + delay, volume, volume, randomPitch())
+			local level = randomVolume(volume)
+			player:playAt(now + delay, level, level, randomPitch())
 		end
 	end
 end
@@ -242,10 +255,12 @@ local function newMotion()
 	local isQuick = currentDice.name == "Coin" or not Settings.get("dice3D")
 	return {
 		time = isQuick and randomBetween(QUICK_TIME_MIN, QUICK_TIME_MAX) or randomBetween(ROLL_TIME_MIN, ROLL_TIME_MAX),
+		delay = 0, -- ms to sit still before this die starts moving
 		hop = randomBetween(HOP_MIN, HOP_MAX),
 		bounces = math.random(1, 2),
 		shake = randomBetween(SHAKE_MIN, SHAKE_MAX) * (math.random(1, 2) == 1 and 1 or -1),
-		wiggles = randomBetween(2.5, 4.5),
+		wiggles = randomBetween(2, 6),
+		wigglePhase = math.random() * 2 * math.pi,
 		flips = math.random(2, 4), -- only coins use this
 		axis = Polyhedra.randomAxis(), -- for 3D dice
 		number = math.random(1, currentDice.sides), -- what a 2D die is flickering through
@@ -276,12 +291,28 @@ local function startRoll(now)
 	end
 
 	-- Space out the landings in a random order so no two hit together
+	local gapMin, gapMax = PAIR_GAP_MIN, PAIR_GAP_MAX
+	if #motions >= 4 then
+		gapMin, gapMax = FOUR_GAP_MIN, FOUR_GAP_MAX
+	end
 	local waiting = {table.unpack(motions)}
 	local last = table.remove(waiting, math.random(#waiting))
 	while #waiting > 0 do
 		local nextUp = table.remove(waiting, math.random(#waiting))
-		nextUp.time = last.time + randomBetween(PAIR_GAP_MIN, PAIR_GAP_MAX)
+		nextUp.time = last.time + randomBetween(gapMin, gapMax)
 		last = nextUp
+	end
+
+	-- And start them a little apart too, in a different random order
+	if #motions > 1 then
+		local starting = {table.unpack(motions)}
+		local delay = 0
+		while #starting > 0 do
+			local motion = table.remove(starting, math.random(#starting))
+			-- Leave enough time to tumble, even if this one lands first
+			motion.delay = math.min(delay, math.max(0, motion.time - MIN_ROLL))
+			delay = delay + randomBetween(START_GAP_MIN, START_GAP_MAX)
+		end
 	end
 end
 
@@ -697,11 +728,18 @@ local function followMotion(motion, x, y)
 	local elapsed = playdate.getCurrentTimeMilliseconds() - rollStart
 
 	if elapsed < motion.time then
-		local progress = elapsed / motion.time
+		local delay = motion.delay or 0
+		if elapsed < delay then
+			return x, y, 0, 1 -- waiting its turn, so sit still and hide the number
+		end
+		local span = motion.time - delay
+		local progress = span > 0 and (elapsed - delay) / span or 1
 		local bounce = math.abs(math.sin(math.pi * motion.bounces * progress))
 		if progress * motion.bounces > 1 then bounce = bounce * 0.5 end -- second bounce is smaller
+		-- Ease the wiggle in, so a phase offset doesn't jump the die sideways on the first frame
+		local ease = math.min(1, progress / 0.15)
 		y = math.floor(y - motion.hop * bounce + 0.5)
-		x = math.floor(x + motion.shake * math.sin(2 * math.pi * motion.wiggles * progress) * (1 - progress) + 0.5)
+		x = math.floor(x + motion.shake * math.sin(2 * math.pi * motion.wiggles * progress + (motion.wigglePhase or 0)) * (1 - progress) * ease + 0.5)
 		return x, y, progress, 1
 	end
 
@@ -755,7 +793,7 @@ local function drawFlatDie(dice, motion, x, y, number, hollow)
 	local labelX, labelY = FlatDice.draw(dice.name, x, y, lineWidth)
 	if progress then
 		-- Never the same number twice in a row, or small dice look stuck
-		local step = progress * motion.time // FLICKER_TIME
+		local step = progress * (motion.time - (motion.delay or 0)) // FLICKER_TIME
 		if step ~= motion.step then
 			motion.step = step
 			motion.number = (motion.number - 1 + math.random(1, dice.sides - 1)) % dice.sides + 1
