@@ -86,7 +86,12 @@ end
 -- Whether the dice should react to this button right now
 function Tutorial.allows(button)
 	if not currentStep then return true end
-	if hasPressed or isWatching() then return false end
+	if hasPressed then return false end
+	-- The last step is showing settings, so changing dice can happen right away
+	if Tutorial.isLastStep() and (button == playdate.kButtonLeft or button == playdate.kButtonRight) then
+		return true
+	end
+	if isWatching() then return false end
 	for _, allowed in ipairs(steps[currentStep].buttons) do
 		if allowed == button then return true end
 	end
