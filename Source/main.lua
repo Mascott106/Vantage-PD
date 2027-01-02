@@ -52,7 +52,7 @@ local MIN_VOLUME = 0.82 -- quietest a roll gets when pitch variation is on
 local ROLL_SOUND_PATH = "sound/roll_adpcm.wav"
 local FLIP_SOUND_PATH = "sound/flip_adpcm.wav"
 local MAX_ROLL_VOICES <const> = 4 -- up to four d10s on a 3D d100 with advantage/disadvantage
-local SOUND_STAGGER_MIN <const>, SOUND_STAGGER_MAX <const> = 0.035, 0.07 -- seconds between layered dice sounds
+local STEREO_PAN <const> = 0.22 -- subtle left/right spread on headphones for multi-die rolls
 local rollSounds = {}
 local flipSound = nil
 
@@ -200,9 +200,9 @@ local function randomVolume(base)
 	return base * randomBetween(MIN_VOLUME, 1)
 end
 
--- Plays one roll sound per physical die (or a single coin flip), staggered slightly
--- with individual pitch and volume so layered dice sound natural without clipping
-local function playDiceSound()
+-- Plays one roll sound per physical die (or a single coin flip), synced to each
+-- die's start delay with individual pitch, volume, and subtle left/right pan
+local function playDiceSound(rolls)
 	if currentDice.name == "Coin" then
 		if flipSound then
 			local volume = randomVolume(1)
@@ -214,20 +214,35 @@ local function playDiceSound()
 	end
 
 	if #rollSounds == 0 then return end
-	local count = math.min(#rollSounds, getDicePerResult() * (advantageMode and 2 or 1))
+	local count = math.min(#rollSounds, rolls and #rolls or getDicePerResult() * (advantageMode and 2 or 1))
 	local volume = 1 / (count ^ 0.35) -- 1.0 for 1 die, ~0.78 for 2, ~0.62 for 4
 	local now = playdate.sound.getCurrentTime()
-	local delay = 0
+	local previewDelay = 0
 
 	for i = 1, #rollSounds do
 		local player = rollSounds[i]
 		player:stop()
 		if i <= count then
-			if i > 1 then
-				delay = delay + randomBetween(SOUND_STAGGER_MIN, SOUND_STAGGER_MAX)
+			local delay
+			if rolls then
+				delay = (rolls[i].delay or 0) / 1000
+			else
+				if i > 1 then
+					previewDelay = previewDelay + randomBetween(START_GAP_MIN, START_GAP_MAX) / 1000
+				end
+				delay = previewDelay
 			end
 			local level = randomVolume(volume)
-			player:playAt(now + delay, level, level, randomPitch())
+			local leftVol, rightVol = level, level
+			if count > 1 then
+				-- Odd indices sit on the left, even on the right (both advantage pairs and d100 rows)
+				if i % 2 == 1 then
+					rightVol = level * (1 - STEREO_PAN)
+				else
+					leftVol = level * (1 - STEREO_PAN)
+				end
+			end
+			player:playAt(now + delay, leftVol, rightVol, randomPitch())
 		end
 	end
 end
@@ -651,8 +666,6 @@ local function updateGame()
 		if not Tutorial.isActive() then -- practice rolls don't count
 			recordRoll()
 		end
-		-- Play sound
-		playDiceSound()
 		clearCrit()
 		if currentDice.name == "d20" then
 			local result = getPairNumbers()
@@ -668,6 +681,7 @@ local function updateGame()
 			motions[1].time = Welcome.roll(uptime)
 			tilts[1] = Polyhedra.makeTilt("d20") -- it always stops level
 		end
+		playDiceSound(motions)
 		lockShakesUntilRead()
 		needsRedraw = true
 	end
