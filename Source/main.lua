@@ -83,10 +83,12 @@ local SWITCH_DISTANCE = 320 -- far enough that two dice side by side clear the s
 local FONT_UI_PATH = "fonts/Roobert-20-Medium"
 local FONT_RESULT_PATH = "fonts/Roobert-24-Medium"
 
--- Prompt text
+-- Prompt text and die selector pips
 local ROLL_PROMPT = "A: Roll"
 local SHAKE_ROLL_PROMPT = "A / Shake: Roll"
-local CHANGE_PROMPT = "Left/Right: Change"
+local PIPS_Y <const> = SCREEN_HEIGHT - 22
+local PIP_SPACING <const> = 14
+local PIP_ARROW_GAP <const> = 16
 
 -- Font variables
 local fontUI = nil
@@ -943,6 +945,31 @@ local function drawDice(dice, x, slide, first, second, rolls, sitting, firstBelo
 	drawDie(dice.name, rolls[1], sitting[1], x - offset + critDx, DICE_Y + critDy, radius, font, first > 0 and tostring(first) or "")
 end
 
+-- Row of pips with small arrows showing where the current die sits in the lineup
+local function drawDiePips()
+	local count = #diceTypes
+	local firstX = (SCREEN_WIDTH - (count - 1) * PIP_SPACING) / 2
+	local lastX = firstX + (count - 1) * PIP_SPACING
+	local y = PIPS_Y
+
+	gfx.setColor(gfx.kColorBlack)
+	gfx.setLineWidth(1)
+
+	local leftArrowX = firstX - PIP_ARROW_GAP
+	local rightArrowX = lastX + PIP_ARROW_GAP
+	gfx.fillTriangle(leftArrowX - 5, y, leftArrowX, y - 4, leftArrowX, y + 4)
+	gfx.fillTriangle(rightArrowX + 5, y, rightArrowX, y - 4, rightArrowX, y + 4)
+
+	for i = 1, count do
+		local x = firstX + (i - 1) * PIP_SPACING
+		if i == currentDiceIndex then
+			gfx.fillCircleAtPoint(x, y, 4)
+		else
+			gfx.drawCircleAtPoint(x, y, 3)
+		end
+	end
+end
+
 local function drawGame()
 	gfx.clear()
 	
@@ -995,9 +1022,8 @@ local function drawGame()
 	gfx.setFont(fontUI)
 	local rollPrompt = Settings.get("shakeToRoll") and SHAKE_ROLL_PROMPT or ROLL_PROMPT
 	local rollTextWidth = fontUI:getTextWidth(rollPrompt)
-	local changeTextWidth = fontUI:getTextWidth(CHANGE_PROMPT)
 	gfx.drawText(rollPrompt, (SCREEN_WIDTH - rollTextWidth) / 2, SCREEN_HEIGHT - 60)
-	gfx.drawText(CHANGE_PROMPT, (SCREEN_WIDTH - changeTextWidth) / 2, SCREEN_HEIGHT - 35)
+	drawDiePips()
 end
 
 local function isAnimating()
