@@ -718,7 +718,7 @@ local STILL <const> = {0, 0, 1} -- any axis works when it isn't spinning
 -- Hollow ones are for rolls that don't count
 local function drawNumber(font, text, x, y, hollow)
 	local height = font:getHeight()
-	local width = font:getTextWidth(text) - font:getTracking() -- the last digit has a gap after it too
+	local width = font:getTextWidth(text)
 	x = math.floor(x - width / 2 + 0.5)
 	y = math.floor(y - height / 2 + height // 10 + 0.5)
 	if not hollow then
@@ -781,7 +781,7 @@ local function drawFlippingCoin(motion, x, y, number)
 
 	if not progress and number > 0 then
 		local text = number == 1 and "HEADS" or "TAILS"
-		local textWidth = fontUI:getTextWidth(text) - fontUI:getTracking()
+		local textWidth = fontUI:getTextWidth(text)
 		local textX = math.floor(x - textWidth / 2 + 0.5)
 		local textY = math.floor(y - fontUI:getHeight() / 2 + 0.5)
 		fontUI:drawText(text, textX, textY)
