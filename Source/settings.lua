@@ -271,6 +271,7 @@ function Settings.draw(font)
 	gfx.clear()
 	if not font then return end
 	gfx.setFont(font)
+	gfx.setColor(gfx.kColorBlack)
 	if showingCredits then
 		drawCredits()
 		return

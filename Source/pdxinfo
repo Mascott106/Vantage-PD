@@ -1,5 +1,5 @@
 name=Vantage PD
-author=Scott Mendenko   
+author=Scott Mendenko
 description=A tiny dice roller for Playdate
 bundleID=com.mascott.vantage
 version=1.65

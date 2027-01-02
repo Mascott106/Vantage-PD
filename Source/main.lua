@@ -162,6 +162,7 @@ local function drawCoin(x, y, width, size)
 
 	-- The back edge stays thin, even when the coin lands
 	local lineWidth = gfx.getLineWidth()
+	gfx.setColor(gfx.kColorBlack)
 	gfx.setLineWidth(1)
 	if width < 16 then
 		-- Nearly edge-on, so fill in the side to keep it one solid piece
@@ -629,9 +630,9 @@ local function updateGame()
 			Tutorial.finish()
 		end
 		local uptime = playdate.getCurrentTimeMilliseconds()
-		currentNumber = (math.random(1, currentDice.sides) + math.floor(uptime / 1000)) % currentDice.sides + 1
+		currentNumber = math.random(1, currentDice.sides)
 		if advantageMode then
-			advantageNumber = (math.random(1, currentDice.sides) + math.floor(uptime / 500)) % currentDice.sides + 1
+			advantageNumber = math.random(1, currentDice.sides)
 			if Tutorial.isActive() and currentDice.name == "d20" then
 				-- Guarantee a crit and keep the pair distinct during the tutorial
 				if advantageMode == "advantage" then
@@ -766,7 +767,10 @@ local function drawFlippingCoin(motion, x, y, number)
 
 	if not progress and number > 0 then
 		local text = number == 1 and "HEADS" or "TAILS"
-		fontUI:drawText(text, x - fontUI:getTextWidth(text) / 2, y - fontUI:getHeight() / 2)
+		local textWidth = fontUI:getTextWidth(text) - fontUI:getTracking()
+		local textX = math.floor(x - textWidth / 2 + 0.5)
+		local textY = math.floor(y - fontUI:getHeight() / 2 + 0.5)
+		fontUI:drawText(text, textX, textY)
 	end
 end
 

@@ -49,7 +49,7 @@ function chk_err() {
 
 function check_close_sim() {
     # Check if we have 'pidof'
-    PIDOF=$(command -v pidof2)
+    PIDOF=$(command -v pidof)
 
     # Prefer 'pidof'; use ps if not
     if [[ -n $PIDOF ]]; then

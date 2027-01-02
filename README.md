@@ -10,21 +10,23 @@ The first time you open it, a quick tutorial walks you through the basics.
 
 | Button | What it does |
 | --- | --- |
-| A | Roll the die or flip the coin |
+| A (or shake, if enabled) | Roll the die or flip the coin |
 | Left / Right | Switch dice |
 | Up | Turn advantage on or off |
 | Down | Turn disadvantage on or off |
 
-With advantage or disadvantage on, a second die slides out from behind the first and the top right corner shows an up arrow for advantage or a down arrow for disadvantage. Each roll throws both dice, and the one that counts is always on the left. The 3D d100 adds a second row instead, and either row can be the one that counts. Once they land, the number that doesn't count turns hollow. Coins sit this one out, and switching dice turns it back off.
+With advantage or disadvantage on, a second die slides out from behind the first and the top right corner shows an up arrow for advantage or a down arrow for disadvantage. Each roll throws both dice, and the one that counts is always on the left. The 3D d100 adds a second row instead, and either row can be the one that counts. Once they land, the number that doesn't count turns hollow. Natural 20s and natural 1s on the d20 get their own little celebration or shudder once the dice settle. Coins sit advantage and disadvantage out, and switching dice turns it back off.
 
 ## Settings
 
-Press the Playdate's Menu button and pick "settings". From there you can change:
+Press the Playdate's Menu button for quick toggles (**dark mode** and **shake**) or pick "settings" for the full list:
 
 - Dark mode
 - 3D or 2D dice
 - How many recent rolls show in the top left corner, up to 9. It starts at 0, which is off. An A or D after a roll means it had advantage or disadvantage
-- Whether each roll's pitch varies a bit
+- Whether each roll's pitch and volume vary a bit
+- Navigation sounds for switching dice, toggling advantage/disadvantage, and moving through menus
+- Shake to roll (off by default to save battery)
 - Whether the app remembers your last die
 
 Up and Down move around, Left, Right or A change things, and B takes you back to your dice. Your choices are saved for next time. If you want another look at the tutorial, pick "Replay tutorial" and press A. "Credits" is right below it.
@@ -81,7 +83,7 @@ GitHub builds it and publishes the release from there.
 
 ## Tinkering
 
-The dice live in `Source/main.lua`, their 3D shapes and sizes are in `Source/polyhedra.lua`, the 2D ones are in `Source/flatdice.lua`, the settings menu is in `Source/settings.lua`, and the tutorial steps are at the top of `Source/tutorial.lua`. The spinning d20 it opens with is in `Source/welcome.lua`. The values near the top of `main.lua` cover dice spacing, the d100's layout, roll timing, sounds and how much their pitch varies, fonts, and the on-screen prompts.
+The dice live in `Source/main.lua`, their 3D shapes and sizes are in `Source/polyhedra.lua`, the 2D ones are in `Source/flatdice.lua`, the settings menu is in `Source/settings.lua`, the tutorial steps are at the top of `Source/tutorial.lua`, the synthesized navigation and critical chimes are in `Source/navsound.lua`, and accelerometer shake detection is in `Source/shake.lua`. The spinning d20 it opens with is in `Source/welcome.lua`. The values near the top of `main.lua` cover dice spacing, the d100's layout, roll timing, sounds and how much their pitch varies, fonts, and the on-screen prompts.
 
 The launch animation is drawn by `Art/launch_animation.py` using the card art. If you change the card, run `python Art/launch_animation.py` to redraw it. `Source/intro.lua` handles the last bit, where the app opens up from the die.
 
